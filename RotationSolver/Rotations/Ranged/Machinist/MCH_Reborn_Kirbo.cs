@@ -1,19 +1,28 @@
-﻿// TODO: refine boss logic better
-
-
-using ECommons.DalamudServices;
-using ECommons.DalamudServices.Legacy;
-using ECommons.GameHelpers;
-using RotationSolver.Basic.Configuration;
+﻿using RotationSolver.Rotations.Ranged.Machinist;
 
 namespace RotationSolver.ExtraRotations.Ranged;
 
-[Rotation("Kirbo", CombatType.PvE, GameVersion = "7.45", Disabled = true)]
-[SourceCode(Path = "main/ExtraRotations/Ranged/KirboMCHPve.cs")]
+[Rotation("Reborn Kirbo", CombatType.PvE, Description = "Lightly edited version of the default Reborn MCH rotation.", GameVersion = "7.58", Disabled = false)]
+[SourceCode(Path = "main/ExtraRotations/Ranged/MCH_Reborn_Kirbo.cs")]
 [ExtraRotation]
-public sealed class KirboMchPve : MachinistRotation
+
+public sealed class MCH_Reborn_Kirbo : MachinistRotation
 {
+    #region Properties
+
+    /// <summary>
+    /// Calculates the effective animation lock duration taking the maximum of the base AnimationLock and an estimated value,
+    /// </summary>
+    private static float CalculatedAnimationLock => Math.Max(AnimationLock, EstimatedAnimationLock);
+
+    #region Constants
+    private const float EstimatedAnimationLock = 0.6f;
+    #endregion
+
+    #endregion
     #region Config Options
+    [RotationConfig(CombatType.PvE, Name = "Use burst medicine in countdown (requires auto burst option on)")]
+    private bool OpenerBurstMeds { get; set; } = false;
 
     [RotationConfig(CombatType.PvE, Name = "Use Bioblaster while moving")]
     private bool BioMove { get; set; } = true;
@@ -24,43 +33,40 @@ public sealed class KirboMchPve : MachinistRotation
     [RotationConfig(CombatType.PvE, Name = "Restrict mitigations to not overlap")]
     private bool MitOverlap { get; set; } = false;
 
-    #region Countdown Options    
-    [RotationConfig(CombatType.PvE, Name = "--[Countdown Options]--")]
-    public bool CountdownOptions { get; set; } = false;
+    [RotationConfig(CombatType.PvE, Name = "Use AirAnchor at 1 second remaining on countdown")]
+    private bool AirAnchorCountdown { get; set; } = false;
 
-    [RotationConfig(CombatType.PvE, Name = "    Use burst medicine in countdown (requires auto burst option on)", Parent = "CountdownOptions", ParentValue = true)]
-    private bool OpenerBurstMeds { get; set; } = false;
-    #endregion
+    [RotationConfig(CombatType.PvE, Name = "Restrict Tactician to only be allowed to be used when there are multiple hostile targets")]
+    private bool MultiTact { get; set; } = false;
 
-    #region M10S options    
-    [RotationConfig(CombatType.PvE, Name = "--[M10S Options]--")]
-    public bool M10SOptions { get; set; } = false;
-
-    [RotationConfig(CombatType.PvE, Name = "    Hold burst during 'Watery Grave'", Parent = "M10SOptions", ParentValue = true)]
-    private bool WateryGraveBurst { get; set; } = false;
-    #endregion
-
+    [RotationConfig(CombatType.PvE, Name = "BMR: Dump Heat before downtime (Experimental)")]
+    public bool BmrDumpBeforeDowntime { get; set; } = true;
     #endregion
 
     #region Countdown logic
     protected override IAction? CountDownAction(float remainTime)
     {
-        if (remainTime <= 0.2f && AirAnchorPvE.EnoughLevel && AirAnchorPvE.CanUse(out IAction? act))
+        if (AirAnchorCountdown && remainTime < 1f && AirAnchorPvE.EnoughLevel && AirAnchorPvE.CanUse(out var act))
         {
             return act;
         }
 
-        if (remainTime < 0.2f && !AirAnchorPvE.EnoughLevel && DrillPvE.EnoughLevel && DrillPvE.CanUse(out act))
+        if (!AirAnchorCountdown && remainTime < 0.1f && AirAnchorPvE.EnoughLevel && AirAnchorPvE.CanUse(out act))
         {
             return act;
         }
 
-        if (remainTime <= 4.99f && ReassemblePvE.CanUse(out act, usedUp: false))
+        if (remainTime < 4.75f && ReassemblePvE.CanUse(out act))
         {
             return act;
         }
 
-        if (IsBurst && OpenerBurstMeds && remainTime <= 1.5f && UseBurstMedicine(out act))
+        if (AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1.5f && UseBurstMedicine(out act))
+        {
+            return act;
+        }
+
+        if (!AirAnchorCountdown && IsBurst && OpenerBurstMeds && remainTime <= 1f && UseBurstMedicine(out act))
         {
             return act;
         }
@@ -69,24 +75,21 @@ public sealed class KirboMchPve : MachinistRotation
     }
     #endregion
 
+    /// <summary>
+    /// True when Wildfire is coming soon (within 15s) and we should save Heat.
+    /// </summary>
+    private bool IsPreBurst => WildfirePvE.EnoughLevel
+        && WildfirePvE.Cooldown.IsCoolingDown
+        && !WildfirePvE.Cooldown.HasOneCharge
+        && WildfirePvE.Cooldown.RecastTimeRemain <= 15;
+
+    #region oGCD Logic
     protected override bool EmergencyAbility(IAction nextGCD, out IAction? act)
     {
         if (InCombat)
         {
             UpdateQueenStep();
             UpdateFoundStepPair();
-        }
-
-        if (DataCenter.IsInM10S && InCombat && WateryGraveBurst)
-        {
-            if (CombatTime > 340 && CombatTime <= 395)
-            {
-                Service.Config.AutoBurst.Value = false;
-            }
-            else
-            {
-                Service.Config.AutoBurst.Value = true;
-            }
         }
 
         if (HyperchargePvE.EnoughLevel)
@@ -112,56 +115,51 @@ public sealed class KirboMchPve : MachinistRotation
                     return true;
                 }
             }
+
+            // === BMR: Dump Heat before downtime ===
+            // If downtime is imminent (<=15s) and we're not in Wildfire, spend Heat aggressively
+            // to avoid losing gauge value during the untargetable phase.
+            // Skip if we're already in pre-burst window (Wildfire coming soon and downtime is far).
+            if (BmrDumpBeforeDowntime && BMRDowntimeWithin(15f)
+                && !HasWildfire && !IsOverheated && (Heat >= 50 || HasHypercharged)
+                && !IsPreBurst)
+            {
+                if (HyperchargePvE.CanUse(out act, skipTTKCheck: true))
+                {
+                    return true;
+                }
+            }
         }
 
         return base.EmergencyAbility(nextGCD, out act);
     }
 
-    #region oGCD Logic
-
-    #region Mits
     [RotationDesc(ActionID.TacticianPvE, ActionID.DismantlePvE)]
     protected override bool DefenseAreaAbility(IAction nextGCD, out IAction? act)
     {
-        if (IsOverheated || HasWildfire || HasFullMetalMachinist)
+        if (IsOverheated || HasWildfire || HasFullMetalMachinist || (WildfirePvE.EnoughLevel && WildfirePvE.Cooldown.HasOneCharge))
         {
             return base.DefenseAreaAbility(nextGCD, out act);
         }
 
-        if (TacticianPvE.CanUse(out act) && !Player.HasStatus(false, StatusID.ShieldSamba, StatusID.Troubadour, StatusID.Tactician_1951, StatusID.Tactician_2177))
+        if (!MultiTact || (MultiTact && NumberOfAllHostilesInMaxRange > 1))
         {
-            return true;
+            if (TacticianPvE.CanUse(out act))
+            {
+                return true;
+            }
         }
 
-        if (DismantlePvE.CanUse(out act) && !DismantlePvE.Target.Target.HasStatus(false, StatusID.Dismantled))
+        if (!MitOverlap || (MitOverlap && !StatusHelper.PlayerHasStatus(true, StatusID.Tactician_1951)))
         {
-            return true;
+            if (DismantlePvE.CanUse(out act))
+            {
+                return true;
+            }
         }
 
         return base.DefenseAreaAbility(nextGCD, out act);
     }
-
-    [RotationDesc(ActionID.TacticianPvE, ActionID.DismantlePvE)]
-    protected override bool DefenseSingleAbility(IAction nextGCD, out IAction? act)
-    {
-        if (IsOverheated || HasWildfire || HasFullMetalMachinist)
-        {
-            return base.DefenseSingleAbility(nextGCD, out act);
-        }
-
-        if (TacticianPvE.CanUse(out act) && !Player.HasStatus(false, StatusID.ShieldSamba, StatusID.Troubadour, StatusID.Tactician_1951, StatusID.Tactician_2177))
-        {
-            return true;
-        }
-
-        if (DismantlePvE.CanUse(out act) && !DismantlePvE.Target.Target.HasStatus(false, StatusID.Dismantled))
-        {
-            return true;
-        }
-
-        return base.DefenseSingleAbility(nextGCD, out act);
-    }
-    #endregion
 
     // Logic for using attack abilities outside of GCD, focusing on burst windows and cooldown management.
     protected override bool AttackAbility(IAction nextGCD, out IAction? act)
@@ -173,9 +171,9 @@ public sealed class KirboMchPve : MachinistRotation
 
         // Reassemble Logic
         // Check next GCD action and conditions for Reassemble.
-        bool isReassembleUsable =
-            //Reassemble current # of charges and double proc protection
-            ReassemblePvE.Cooldown.CurrentCharges > 0 && !HasReassembled &&
+        var isReassembleUsable =
+			//Reassemble current # of charges and double proc protection
+			ReassemblePvE.Cooldown.CurrentCharges > 0 && !HasReassembled &&
             (nextGCD.IsTheSameTo(true, [ChainSawPvE, ExcavatorPvE])
             || (!ChainSawPvE.EnoughLevel && nextGCD.IsTheSameTo(true, SpreadShotPvE) && ((IBaseAction)nextGCD).Target.AffectedTargets.Length >= (SpreadShotMasteryTrait.EnoughLevel ? 4 : 5))
             || nextGCD.IsTheSameTo(false, [AirAnchorPvE])
@@ -215,32 +213,30 @@ public sealed class KirboMchPve : MachinistRotation
             }
         }
 
-        if (IsBurst)
+        if (IsBurst) //TODO, add "if FMF not enough level" similiar to code block below
         {
-            if (BarrelStabilizerPvE.CanUse(out act))
+            var bmrBlockBarrel = BMRDowntimeWithin(GCDTime(2));
+            if (!bmrBlockBarrel && BarrelStabilizerPvE.CanUse(out act))
             {
                 return true;
             }
         }
 
-        bool LowLevelHyperCheck = !AutoCrossbowPvE.EnoughLevel && SpreadShotPvE.CanUse(out _);
-
-        if (IsBurst)
+        var LowLevelHyperCheck = !AutoCrossbowPvE.EnoughLevel && SpreadShotPvE.CanUse(out _);
+        var bmrBlockWildfire = BMRDowntimeWithin(10f);
+        if (IsBurst && !bmrBlockWildfire)
         {
             if (FullMetalFieldPvE.EnoughLevel)
             {
-                if (Heat >= 50 || HasHypercharged)
+                if (Heat >= 50 || HasHypercharged) //TODO need to come up with failsafe if FMF/Barrel Stabilizer is cooling down 
                 {
-                    if (WeaponRemain < (GCDTime(1) / 2)) //TODO maybe change weaponremain to check against wildfire's animation lock
+                    if (CanLateWeave && nextGCD.IsTheSameTo(false, FullMetalFieldPvE))
                     {
-                        if (nextGCD.IsTheSameTo(false, FullMetalFieldPvE) || IsLastGCD(false, FullMetalFieldPvE)) // NOTE: added islastGCD check
+                        if (WildfirePvE.CanUse(out act))
                         {
-                            if (WildfirePvE.CanUse(out act))
+                            if ((WildfirePvE.Target.Target.IsBossFromIcon() && WildfireBoss) || !WildfireBoss)
                             {
-                                if (((WildfirePvE.Target.Target.IsBossFromIcon() || WildfirePvE.Target.Target.IsBossFromTTK()) && WildfireBoss) || !WildfireBoss) // NOTE: added isbosfromTTK check
-                                {
-                                    return true;
-                                }
+                                return true;
                             }
                         }
                     }
@@ -284,7 +280,7 @@ public sealed class KirboMchPve : MachinistRotation
             true when RicochetPvE.Cooldown.RecastTimeElapsed > GaussRoundPvE.Cooldown.RecastTimeElapsed => "Ricochet",
             true when GaussRoundPvE.Cooldown.RecastTimeElapsed > RicochetPvE.Cooldown.RecastTimeElapsed => "GaussRound",
             true => "Ricochet", // Default to Ricochet if equal
-            _ => "GaussRound"
+			_ => "GaussRound"
         };
 
         if (!FullMetalFieldPvE.EnoughLevel || (FullMetalFieldPvE.EnoughLevel && !nextGCD.IsTheSameTo(false, FullMetalFieldPvE)))
@@ -350,7 +346,7 @@ public sealed class KirboMchPve : MachinistRotation
         }
 
         // Overheated AOE
-        if (AutoCrossbowPvE.Target.AffectedTargets.Length >= 6 && AutoCrossbowPvE.CanUse(out act))
+        if (AutoCrossbowPvE.CanUse(out act))
         {
             return true;
         }
@@ -370,14 +366,13 @@ public sealed class KirboMchPve : MachinistRotation
             return base.GeneralGCD(out act);
         }
 
-        // Bioblaster AOE - new code
-        if ((BioMove || (!IsMoving && !BioMove)) && BioblasterPvE.Target.AffectedTargets.Length >= 4 && BioblasterPvE.CanUse(out act, usedUp: true, targetOverride: TargetType.HighHP))
+        // Drill AOE
+        if ((BioMove || (!IsMoving && !BioMove)) && BioblasterPvE.CanUse(out act, usedUp: true))
         {
             return true;
         }
 
-        // ST Big GCDs - new code (should prevent using a basic gcd in opener)
-        // use AirAnchor if possible
+        // ST Big GCDs
         if (HotShotMasteryTrait.EnoughLevel && AirAnchorPvE.CanUse(out act))
         {
             return true;
@@ -394,19 +389,14 @@ public sealed class KirboMchPve : MachinistRotation
             return true;
         }
 
-        // ChainSaw is always used after Drill
-        if (ChainSawPvE.CanUse(out act))
-        {
-            return true;
-        }
-
         // use combo finisher asap
         if (ExcavatorPvE.CanUse(out act))
         {
             return true;
         }
 
-        if (DrillPvE.CanUse(out act, usedUp: true))
+        // ChainSaw is always used after Drill
+        if (ChainSawPvE.CanUse(out act))
         {
             return true;
         }
@@ -418,6 +408,11 @@ public sealed class KirboMchPve : MachinistRotation
             {
                 return true;
             }
+        }
+
+        if (DrillPvE.CanUse(out act, usedUp: true))
+        {
+            return true;
         }
 
         if (StatusHelper.PlayerWillStatusEnd(3, true, StatusID.FullMetalMachinist))
@@ -441,24 +436,19 @@ public sealed class KirboMchPve : MachinistRotation
         {
             if (ScattergunPvE.EnoughLevel)
             {
-                if (ScattergunPvE.Target.AffectedTargets.Length >= 5 && ScattergunPvE.CanUse(out act))
+                if (ScattergunPvE.CanUse(out act))
                 {
                     return true;
                 }
             }
             if (!ScattergunPvE.EnoughLevel)
             {
-                //if (SpreadShotPvE.Target.AffectedTargets.Length >= 5 && SpreadShotPvE.CanUse(out act))
-                //{
-                //    return true;
-                //}
                 if (SpreadShotPvE.CanUse(out act))
                 {
                     return true;
                 }
             }
         }
-
 
         // 3 ST
         if (HeatedCleanShotPvE.EnoughLevel && HeatedCleanShotPvE.CanUse(out act))
@@ -488,7 +478,6 @@ public sealed class KirboMchPve : MachinistRotation
             return true;
         }
 
-
         return base.GeneralGCD(out act);
     }
     #endregion
@@ -496,39 +485,15 @@ public sealed class KirboMchPve : MachinistRotation
     #region Tracking Properties
     public override void DisplayRotationStatus()
     {
-        //ImGui.Text($"AirAnchorPvE: {AirAnchorPvE.Info.CastTime}{AnimationLock}");
-        //ImGui.Text($"ani lock: {ActionCooldownInfo}");
-        //ImGui.Text($"CountDownAhead:  {CountDownAhead}");
         ImGui.Text($"QueenStep: {_currentStep}");
         ImGui.Text($"Step Pair Found: {foundStepPair}");
-        //ImGui.Text($"IsInM10S value: {DataCenter.IsInM10S.ToString()}");
-        //ImGui.Text($"InCombat value: {InCombat.ToString()}");
-        //ImGui.Text($"WateryGraveBurst config value: {WateryGraveBurst.ToString()}");
-        //ImGui.Text($"Combat time: {CombatTime.ToString()}");
-        ImGui.Text($"Auto Burst config value: {Service.Config.AutoBurst.Value.ToString()}");
-        if (ImGui.Button("Burst on"))
-        {
-            Service.Config.AutoBurst.Value = true;
-        }
-        if (ImGui.Button("Burst off"))
-        {
-            Service.Config.AutoBurst.Value = false;
-        }
     }
-    #endregion
-
-    #region Updaters
-    //protected override void UpdateInfo()
-    //{
-    //    OpenerAvailability();
-    //    RotationHelper.MainUpdater();
-    //}
     #endregion
 
     // Logic for Hypercharge
     private bool ToolChargeSoon(out IAction? act)
     {
-        float REST_TIME = 8f;
+        var REST_TIME = 8f;
         if
             //Cannot AOE
             (!SpreadShotPvE.CanUse(out _)
@@ -554,7 +519,6 @@ public sealed class KirboMchPve : MachinistRotation
         }
     }
 
-    #region Turret/Queen Methods    
     private readonly (byte from, byte to, int step)[] _stepPairs =
     [
         (0, 60, 0),
@@ -584,7 +548,7 @@ public sealed class KirboMchPve : MachinistRotation
         // Only check the current step
         if (_currentStep < _stepPairs.Length)
         {
-            var (from, to, _) = _stepPairs[_currentStep];
+            (var from, var to, var _) = _stepPairs[_currentStep];
             foundStepPair = (LastSummonBatteryPower == from && Battery == to);
         }
         else
@@ -613,17 +577,19 @@ public sealed class KirboMchPve : MachinistRotation
     {
         act = null;
         if (!InCombat || IsRobotActive)
+        {
             return false;
+        }
 
         // Opener
         if (Battery == 60 && IsLastGCD(false, ExcavatorPvE) && CombatTime < 15)
         {
-            if (AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
+            if (AutomatonQueenPvE.EnoughLevel && AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
 
-            if (RookAutoturretPvE.CanUse(out act, skipTTKCheck: true) && !AutomatonQueenPvE.EnoughLevel)
+            if (!AutomatonQueenPvE.EnoughLevel && RookAutoturretPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
@@ -632,12 +598,12 @@ public sealed class KirboMchPve : MachinistRotation
         // Only allow battery usage if the current transition matches the expected step
         if (foundStepPair)
         {
-            if (AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
+            if (AutomatonQueenPvE.EnoughLevel && AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
 
-            if (RookAutoturretPvE.CanUse(out act, skipTTKCheck: true) && !AutomatonQueenPvE.EnoughLevel)
+            if (!AutomatonQueenPvE.EnoughLevel && RookAutoturretPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
@@ -647,18 +613,16 @@ public sealed class KirboMchPve : MachinistRotation
         if ((nextGCD.IsTheSameTo(false, CleanShotPvE, HeatedCleanShotPvE) && Battery > 90)
             || (nextGCD.IsTheSameTo(false, HotShotPvE, AirAnchorPvE, ChainSawPvE, ExcavatorPvE) && Battery > 80))
         {
-            if (AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
+            if (AutomatonQueenPvE.EnoughLevel && AutomatonQueenPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
 
-            if (RookAutoturretPvE.CanUse(out act, skipTTKCheck: true) && !AutomatonQueenPvE.EnoughLevel)
+            if (!AutomatonQueenPvE.EnoughLevel && RookAutoturretPvE.CanUse(out act, skipTTKCheck: true))
             {
                 return true;
             }
         }
         return false;
     }
-    #endregion
-
 }

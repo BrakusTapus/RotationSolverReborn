@@ -1,7 +1,7 @@
 ﻿using ECommons.DalamudServices;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 
-namespace RotationSolver.ExtraRotations;
+namespace RotationSolver.Rotations.Ranged.Machinist;
 
 internal static unsafe class RotationHelper
 {

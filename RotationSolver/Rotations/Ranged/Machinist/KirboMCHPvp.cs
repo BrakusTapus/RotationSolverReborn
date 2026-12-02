@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using ECommons.DalamudServices;
 using ECommons.GameFunctions;
+using RotationSolver.Rotations.Ranged.Machinist;
 using RotationSolver.UI;
 
 namespace RotationSolver.ExtraRotations.Ranged;
@@ -618,7 +619,6 @@ public sealed class KirboMCHPvp : MachinistRotation
                 }
                 ImGui.Separator();
                 ImGui.Text("Player HPP: " + Player?.GetHealthRatio());
-                ImGui.Text($"speed:  {ECommons.GameHelpers.Player.Speed}");
                 ImGui.Text($"Current LB Method: {typeof(LBMethod).GetMember(LBMethodPicker.ToString())[0].GetCustomAttribute<DescriptionAttribute>()?.Description ?? LBMethodPicker.ToString()}");
                 ImGui.Text("LimitBreakLevel: " + CurrentLimitBreakLevel);
                 ImguiTooltips.HoveredTooltip("CurrentUnits: " + CurrentCurrentUnits);
@@ -765,7 +765,7 @@ public sealed class KirboMCHPvp : MachinistRotation
     #region Modified action
     public IBaseAction AltAnalysisPvP => _AltAnalysisPvP.Value;
 
-    private static void ModifyAltAnalysisPvP(ref Basic.Actions.ActionSetting setting)
+    private static void ModifyAltAnalysisPvP(ref Engine.Actions.ActionSetting setting)
     {
         // Add your modifications here, for example:
         setting.ActionCheck = () => !HasAnalysis && HasHostilesInRange;
@@ -775,7 +775,7 @@ public sealed class KirboMCHPvp : MachinistRotation
 
     private readonly Lazy<IBaseAction> _AltAnalysisPvP = new(static delegate
     {
-        Basic.Actions.ActionSetting setting = new BaseAction(ActionID.AnalysisPvP).Setting;
+        Engine.Actions.ActionSetting setting = new BaseAction(ActionID.AnalysisPvP).Setting;
         ModifyAltAnalysisPvP(ref setting);
         new BaseAction(ActionID.AnalysisPvP).Setting = setting;
         return new BaseAction(ActionID.AnalysisPvP);
