@@ -1,7 +1,5 @@
 using ECommons.GameHelpers;
 using RebornMaterial;
-using RotationSolver.Basic.Rotations.Duties;
-using RotationSolver.Data;
 
 namespace RotationSolver.UI;
 
@@ -84,12 +82,14 @@ public partial class MainWindow
 		}
 	}
 
-	private static void DrawRotationConfigRow(IRotationConfig config, object rotation, OtherCommandType commandType, string? supporting, string? tooltip = null)
+	private static void DrawRotationConfigRow(IRotationConfig config, object rotation, OtherCommandType commandType, string? supporting)
 	{
 		var type = rotation.GetType();
 		var key = $"{type.FullName ?? type.Name}.{config.Name}";
 		var id = $"##{config.GetHashCode()}_{key}";
-		var command = ToCommandStr(commandType, config.Name, config.DefaultValue);
+		var command = config is RotationConfigBoolean
+			? ToCommandStr(commandType, config.Name)
+			: ToCommandStr(commandType, config.Name, config.DefaultValue);
 		void Reset() => config.Value = config.DefaultValue;
 
 		ImGuiHelper.PrepareGroup(key, command, Reset);
@@ -98,11 +98,6 @@ public partial class MainWindow
 		var row = M3SettingRow.Begin(config.DisplayName, supporting, controlSize);
 		ImGui.SetCursorScreenPos(row.ControlPosition);
 		DrawRotationConfigControl(config, id, controlSize.X);
-
-		if (row.Hovered && !string.IsNullOrEmpty(tooltip) && supporting == null)
-		{
-			ImguiTooltips.ShowTooltip(tooltip);
-		}
 
 		ImGuiHelper.ReactPopupAt(row.Hovered, key, false);
 		M3SettingRow.End(row);

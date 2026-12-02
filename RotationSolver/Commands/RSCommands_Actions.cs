@@ -3,8 +3,6 @@ using ECommons.DalamudServices;
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using ECommons.Logging;
-using RotationSolver.Basic.Configuration;
-using RotationSolver.Helpers;
 using RotationSolver.Updaters;
 
 namespace RotationSolver.Commands
@@ -17,6 +15,7 @@ namespace RotationSolver.Commands
 		private static bool started = false;
 		internal static DateTime _lastUsedTime = DateTime.MinValue;
 		internal static uint _lastActionID;
+		internal static bool _lastActionIsBaseAction;
 		private static float _lastCountdownTime = 0;
 		private static Job _previousJob = Job.ADV;
 		private static readonly Random random = Random.Shared;
@@ -47,6 +46,21 @@ namespace RotationSolver.Commands
 			}
 			_lastState = currentState;
 
+			if (!isGCD)
+			{
+				if (DataCenter.DefaultGCDRemain <= 0.5f && DataCenter.DefaultGCDRemain > 0f)
+				{
+					return false;
+				}
+
+				if (ActionUpdater.NextAction is IBaseAction nextAction
+					&& nextAction.Info.IsRealGCD
+					&& nextAction is not BaseAction { Setting.IsMudra: true })
+				{
+					return false;
+				}
+			}
+
 			if (DateTime.Now - _lastClickTime < _clickDelay)
 			{
 				return false;
@@ -55,21 +69,11 @@ namespace RotationSolver.Commands
 			_lastClickTime = DateTime.Now;
 			_clickDelay = RandomSeconds(Service.Config.ClickingDelay.X, Service.Config.ClickingDelay.Y);
 
-			if (!isGCD && DataCenter.DefaultGCDRemain <= 0.5f && DataCenter.DefaultGCDRemain > 0f)
-			{
-				return false;
-			}
-
-			return isGCD || ActionUpdater.NextAction is not IBaseAction nextAction || !nextAction.Info.IsRealGCD;
+			return true;
 		}
 
 		public static void DoAction()
 		{
-			if (Player.Object != null && Player.Object.StatusList == null)
-			{
-				return;
-			}
-
 			var nextAction = ActionUpdater.NextAction;
 			if (nextAction == null)
 			{
@@ -129,50 +133,58 @@ namespace RotationSolver.Commands
 
 			SwitchTargetForAction(nextAction);
 
-			CurrentAction = nextAction as IBaseAction;
-
-			var pulse = CapturePulseSlots(nextAction);
-
-			if (nextAction.Use())
+			try
 			{
+				CurrentAction = nextAction as IBaseAction;
 
-				_lastActionID = nextAction.AdjustedID;
-				_lastUsedTime = DateTime.Now;
+				var pulse = CapturePulseSlots(nextAction);
 
-				try
+				if (nextAction.Use())
 				{
-					if (DataCenter.CurrentInterceptedAction != null && DataCenter.CurrentInterceptedAction.AdjustedID == nextAction.AdjustedID)
+
+					_lastActionID = nextAction.AdjustedID;
+					_lastActionIsBaseAction = nextAction is IBaseAction;
+					_lastUsedTime = DateTime.Now;
+
+					try
 					{
-						DataCenter.CurrentInterceptedAction = null;
-						DoSpecialCommandType(SpecialCommandType.EndSpecial, false);
+						if (DataCenter.CurrentInterceptedAction != null && DataCenter.CurrentInterceptedAction.AdjustedID == nextAction.AdjustedID)
+						{
+							DataCenter.CurrentInterceptedAction = null;
+							DoSpecialCommandType(SpecialCommandType.EndSpecial, false);
+						}
+					}
+					catch (Exception ex)
+					{
+						PluginLog.Warning($"Failed to clear CurrentInterceptedAction after execution: {ex}");
+					}
+
+					if (nextAction is BaseAction finalAct)
+					{
+						if (Service.Config.EnableClickingCount)
+						{
+							OtherConfiguration.RotationSolverRecord.ClickingCount++;
+						}
+
+						if (pulse)
+						{
+							PulseSimulation();
+						}
+
+						if (finalAct.Setting.EndSpecial)
+						{
+							ResetSpecial();
+						}
 					}
 				}
-				catch (Exception ex)
+				else if (Service.Config.InDebug)
 				{
-					PluginLog.Warning($"Failed to clear CurrentInterceptedAction after execution: {ex}");
-				}
-
-				if (nextAction is BaseAction finalAct)
-				{
-					if (Service.Config.EnableClickingCount)
-					{
-						OtherConfiguration.RotationSolverRecord.ClickingCount++;
-					}
-
-					if (pulse)
-					{
-						PulseSimulation();
-					}
-
-					if (finalAct.Setting.EndSpecial)
-					{
-						ResetSpecial();
-					}
+					PluginLog.Verbose($"Failed to use the action {nextAction} ({nextAction.AdjustedID})");
 				}
 			}
-			else if (Service.Config.InDebug)
+			finally
 			{
-				PluginLog.Verbose($"Failed to use the action {nextAction} ({nextAction.AdjustedID})");
+				CurrentAction = null;
 			}
 		}
 
@@ -208,7 +220,7 @@ namespace RotationSolver.Commands
 
 		private static void PulseAction(int remainingPulses)
 		{
-			if (remainingPulses <= 0)
+			if (!_commandsEnabled || remainingPulses <= 0)
 			{
 				started = false;
 				return;
@@ -217,7 +229,17 @@ namespace RotationSolver.Commands
 			try
 			{
 				MiscUpdater.PulseActionBarSlots(_pulseSlots);
-				_ = Svc.Framework.RunOnTick(() => PulseAction(remainingPulses - 1),
+				_ = Svc.Framework.RunOnTick(() =>
+					{
+						if (_commandsEnabled)
+						{
+							PulseAction(remainingPulses - 1);
+						}
+						else
+						{
+							started = false;
+						}
+					},
 					RandomSeconds(Service.Config.ClickingDelay.X, Service.Config.ClickingDelay.Y));
 			}
 			catch (Exception ex)
@@ -259,32 +281,31 @@ namespace RotationSolver.Commands
 				return;
 			}
 
+			if (_targetDelayPending)
+			{
+				return;
+			}
+
 			var initialTargetId = Svc.Targets.Target?.GameObjectId ?? 0;
 			var candidateId = candidate.GameObjectId;
 
+			_targetDelayPending = true;
 			_ = Svc.Framework.RunOnTick(() =>
 			{
+				_targetDelayPending = false;
+				if (!_commandsEnabled)
+				{
+					return;
+				}
 				try
 				{
 					var current = Svc.Targets.Target;
 					var currentId = current?.GameObjectId ?? 0;
 
-					if (currentId == initialTargetId)
+					if (currentId == initialTargetId
+						&& Svc.Objects.SearchById(candidateId) is IBattleChara { IsTargetable: true } cand)
 					{
-						IBattleChara? cand = null;
-						foreach (var obj in Svc.Objects)
-						{
-							if (obj != null && obj.GameObjectId == candidateId)
-							{
-								cand = obj as IBattleChara;
-								break;
-							}
-						}
-
-						if (cand != null && cand.IsTargetable)
-						{
-							Svc.Targets.Target = cand;
-						}
+						Svc.Targets.Target = cand;
 					}
 				}
 				catch
@@ -293,6 +314,8 @@ namespace RotationSolver.Commands
 				}
 			}, TimeSpan.FromSeconds(delay));
 		}
+
+		private static bool _targetDelayPending;
 
 		public static void UpdateTargetFromNextAction()
 		{
@@ -335,6 +358,23 @@ namespace RotationSolver.Commands
 		{
 			try
 			{
+				var isPvPMatchStartCondition = Service.Config.AutoOnPvPMatchStart
+					&& Svc.Condition[ConditionFlag.BetweenAreas]
+					&& Svc.Condition[ConditionFlag.BoundByDuty]
+					&& (DataCenter.Territory?.IsPvP ?? false);
+
+				if (Svc.Condition[ConditionFlag.LoggingOut] ||
+					(Service.Config.AutoOffBetweenArea && !DataCenter.IsAutoDuty && !isPvPMatchStartCondition && (Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51])))
+				{
+					if (DataCenter.State)
+					{
+						CancelState();
+					}
+
+					ActionUpdater.AutoCancelTime = DateTime.MinValue;
+					return;
+				}
+
 				if (Player.Object == null)
 				{
 					return;
@@ -350,13 +390,11 @@ namespace RotationSolver.Commands
 				var jobChanged = currentJob != _previousJob;
 				_previousJob = currentJob;
 
-				if (Svc.Condition[ConditionFlag.LoggingOut] ||
-					(Service.Config.AutoOffWhenDead && DataCenter.Territory != null && !DataCenter.Territory.IsPvP && Player.Object.CurrentHp == 0) ||
+				if ((Service.Config.AutoOffWhenDead && DataCenter.Territory != null && !DataCenter.Territory.IsPvP && Player.Object.CurrentHp == 0) ||
 					(Service.Config.AutoOffWhenDeadPvP && DataCenter.Territory != null && DataCenter.Territory.IsPvP && Player.Object.CurrentHp == 0) ||
 					(Service.Config.AutoOffPvPMatchEnd && Svc.Condition[ConditionFlag.PvPDisplayActive]) ||
 					(Service.Config.AutoOffCutScene && !DataCenter.IsAutoDuty && Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent]) ||
 					(Service.Config.AutoOffSwitchClass && jobChanged) ||
-					(Service.Config.AutoOffBetweenArea && !DataCenter.IsAutoDuty && (Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51])) ||
 					(Service.Config.CancelStateOnCombatBeforeCountdown && Service.CountDownTime > 0.2f && DataCenter.InCombat) ||
 					(ActionUpdater.AutoCancelTime != DateTime.MinValue && DateTime.Now > ActionUpdater.AutoCancelTime))
 				{
@@ -369,11 +407,7 @@ namespace RotationSolver.Commands
 					return;
 				}
 
-				if (Service.Config.AutoOnPvPMatchStart &&
-					Svc.Condition[ConditionFlag.BetweenAreas] &&
-					Svc.Condition[ConditionFlag.BoundByDuty] &&
-					!DataCenter.State &&
-					(DataCenter.Territory?.IsPvP ?? false))
+				if (isPvPMatchStartCondition && !DataCenter.State)
 				{
 					DoStateCommandType(StateCommandType.Auto);
 					return;
