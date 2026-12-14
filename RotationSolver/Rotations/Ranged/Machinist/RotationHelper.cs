@@ -16,25 +16,70 @@ internal static unsafe class RotationHelper
     }
 
     #region UI
-	internal static void DrawItemMiddle(Action drawAction, float wholeWidth, float width, bool leftAlign = true)
-	{
-		if (drawAction == null)
-		{
-			return;
-		}
+    internal static void DrawItemMiddle(Action drawAction, float wholeWidth, float width, bool leftAlign = true)
+    {
+        if (drawAction == null)
+        {
+            return;
+        }
 
-		var distance = (wholeWidth - width) / 2;
-		if (leftAlign)
-		{
-			distance = MathF.Max(distance, 0);
-		}
+        var distance = (wholeWidth - width) / 2;
+        if (leftAlign)
+        {
+            distance = MathF.Max(distance, 0);
+        }
 
-		ImGui.SetCursorPosX(distance);
-		drawAction();
-	}
+        ImGui.SetCursorPosX(distance);
+        drawAction();
+    }
     #endregion
 
     #region Extra Methods
+    private static IEnumerable<IBattleChara> AllHostileTargets => DataCenter.AllHostileTargets;
+    public static int GetAoeCount(IBaseAction action)
+    {
+        int maxAoeCount = 0;
+
+        if (!CustomRotation.IsManual)
+        {
+            if (AllHostileTargets != null)
+            {
+                foreach (IBattleChara centerTarget in AllHostileTargets)
+                {
+                    if (centerTarget.DistanceToPlayer() >= action.Info.Range || !centerTarget.CanSee())
+                    {
+                        continue;
+                    }
+
+                    int currentAoeCount = 0;
+                    foreach (IBattleChara otherTarget in AllHostileTargets)
+                    {
+                        if (Vector3.Distance(centerTarget.Position, otherTarget.Position) < (action.Info.EffectRange + centerTarget.HitboxRadius))
+                        {
+                            currentAoeCount++;
+                        }
+                    }
+
+                    maxAoeCount = Math.Max(maxAoeCount, currentAoeCount);
+                }
+            }
+        }
+        else if (AllHostileTargets != null && action.Target.Target != null)
+        {
+            int count = 0;
+            foreach (IBattleChara otherTarget in AllHostileTargets)
+            {
+                if (Vector3.Distance(action.Target.Target.Position, otherTarget.Position) < (action.Info.EffectRange + otherTarget.HitboxRadius))
+                {
+                    count++;
+                }
+            }
+            maxAoeCount = count;
+        }
+
+        return maxAoeCount;
+    }
+    /* Old method using LinQ
     private static IEnumerable<IBattleChara> AllHostileTargets => DataCenter.AllHostileTargets;
     public static int GetAoeCount(IBaseAction action)
     {
@@ -74,11 +119,12 @@ internal static unsafe class RotationHelper
 
         return maxAoeCount;
     }
+    */
 
     #region UIState
     public static bool IsWeaponUnsheathed()
     {
-      return UIState.Instance()->WeaponState.IsUnsheathed;
+        return UIState.Instance()->WeaponState.IsUnsheathed;
     }
     #endregion
 

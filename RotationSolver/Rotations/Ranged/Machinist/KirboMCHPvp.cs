@@ -324,6 +324,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
     }
 
+    /* Old method using LinQ
     private bool UseMCHLBFrontline(out IAction? action)
     {
         action = null;
@@ -396,6 +397,85 @@ public sealed class KirboMCHPvp : MachinistRotation
         MarksmansSpitePvP.Target = new TargetResult(Target: target, [target], Position: target.Position);
         return true;
     }
+    */
+
+    private bool UseMCHLBFrontline(out IAction? action)
+    {
+        action = null;
+        if (CurrentLimitBreakLevel == 0)
+        {
+            return false;
+        }
+
+        // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
+        //const int EstimatedLBDamage = 28000;
+        //const int MinEffectiveHp = (int)(EstimatedLBDamage * 0.55);
+
+        float battleHighMultiplier = 1.0f;
+
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighV))
+        {
+            battleHighMultiplier = 1.50f;
+        }
+        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIv))
+        {
+            battleHighMultiplier = 1.40f;
+        }
+        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIii))
+        {
+            battleHighMultiplier = 1.30f;
+        }
+        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIi))
+        {
+            battleHighMultiplier = 1.20f;
+        }
+        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighI))
+        {
+            battleHighMultiplier = 1.10f;
+        }
+
+        uint EstimatedLBDamage = (uint)(28000 * battleHighMultiplier);
+        uint MinEffectiveHp = (uint)(EstimatedLBDamage * 0.55);
+
+        IBattleChara? target = null;
+        uint lowestHp = uint.MaxValue;
+
+        foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
+        {
+            if (obj.DistanceToPlayer() <= 50 &&
+                (IsPlayerCharacter(battleChara: obj) || obj.IsDummy()) &&
+                obj.CurrentMp <= 3500 &&
+                obj.ShieldPercentage <= 0 &&
+                !obj.HasStatus(isFromSelf: true, StatusID.Guard) &&
+                !obj.IsJobCategory(role: JobRole.Tank) &&
+                !obj.IsJobCategory(role: JobRole.Melee) &&
+                (
+                    obj.IsJobCategory(role: JobRole.Healer) ||
+                    obj.IsJobCategory(role: JobRole.RangedPhysical) ||
+                    obj.IsJobCategory(role: JobRole.RangedMagical)
+                ) &&
+                obj.CurrentHp >= MinEffectiveHp &&
+                obj.CurrentHp <= EstimatedLBDamage &&
+                obj.CurrentHp < lowestHp)
+            {
+                lowestHp = obj.CurrentHp;
+                target = obj;
+            }
+        }
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        if (!MarksmansSpitePvP.CanUse(out action))
+        {
+            return false;
+        }
+
+        MarksmansSpitePvP.Target = new TargetResult(Target: target, [target], Position: target.Position);
+        return true;
+    }
 
     //Target:  class-level: only include roles you actually want to consider for LB
     private static readonly Dictionary<JobRole, (int minHp, int maxHp)> LbTargetThresholds = new()
@@ -405,6 +485,71 @@ public sealed class KirboMCHPvp : MachinistRotation
         { JobRole.RangedPhysical, (17000, 30000) },
     };
 
+    private bool UseMCHLB4(out IAction? action)
+    {
+        action = null;
+
+        if (CurrentLimitBreakLevel == 0)
+        {
+            return false;
+        }
+
+        if (IsGuarded())
+        {
+            return false;
+        }
+
+        if (!MarksmansSpitePvP.CanUse(out action))
+        {
+            return false;
+        }
+
+        // Filter only allowed job roles (Healer / RangedMagical / RangedPhysical) via threshold map
+        IBattleChara? best = null;
+        uint lowestHp = uint.MaxValue;
+
+        foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
+        {
+            if (!obj.IsTargetable ||
+                obj.DistanceToPlayer() > 50 ||
+                TargetHasGuard(obj))
+            {
+                continue;
+            }
+
+            bool matchedThreshold = false;
+            foreach (KeyValuePair<JobRole, (int minHp, int maxHp)> kv in LbTargetThresholds)
+            {
+                if (obj.IsJobCategory(kv.Key))
+                {
+                    (int minHp, int maxHp) = kv.Value;
+                    matchedThreshold = obj.CurrentHp >= minHp && obj.CurrentHp <= maxHp;
+                    break;
+                }
+            }
+
+            if (!matchedThreshold)
+            {
+                continue;
+            }
+
+            if (obj.CurrentHp < lowestHp)
+            {
+                lowestHp = obj.CurrentHp;
+                best = obj;
+            }
+        }
+
+        if (best == null)
+        {
+            return false;
+        }
+
+        MarksmansSpitePvP.Target = new TargetResult(best, new[] { best }, best.Position);
+        return true;
+    }
+
+    /* Old method using LinQ
     // TODO Rename to "UseMCHLBCrystalineConflict" and refactor logic to match using Marksman's Spite in CC
     private bool UseMCHLB4(out IAction? action)
     {
@@ -454,8 +599,51 @@ public sealed class KirboMCHPvp : MachinistRotation
         MarksmansSpitePvP.Target = new TargetResult(best, new[] { best }, best.Position);
         return true;
     }
+    */
     #endregion
 
+    private bool UseEagleEyeShot(out IAction? action)
+    {
+        action = null;
+
+        // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
+        const int EstimatedDamage = 12000;
+        const int MinEffectiveHp = (int)(EstimatedDamage * 0.1); // ~1200
+
+        IBattleChara? target = null;
+        uint lowestHp = uint.MaxValue;
+
+        foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
+        {
+            if (obj.CurrentHp >= MinEffectiveHp &&
+                !obj.IsJobCategory(JobRole.Tank) &&
+                !obj.IsJobCategory(JobRole.Melee) &&
+                (obj.IsJobCategory(JobRole.Healer) ||
+                 obj.IsJobCategory(JobRole.RangedPhysical) ||
+                 obj.IsJobCategory(JobRole.RangedMagical)) &&
+                obj.DistanceToPlayer() <= 40 &&
+                obj.CurrentHp < lowestHp)
+            {
+                lowestHp = obj.CurrentHp;
+                target = obj;
+            }
+        }
+
+        if (target == null)
+        {
+            return false;
+        }
+
+        if (!EagleEyeShotPvP.CanUse(out action))
+        {
+            return false;
+        }
+
+        EagleEyeShotPvP.Target = new TargetResult(target, [target], target.Position);
+        return true;
+    }
+
+    /* Old method using LinQ
     // Eagle Eye Shot Logic
     private bool UseEagleEyeShot(out IAction? action)
     {
@@ -491,6 +679,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         EagleEyeShotPvP.Target = new TargetResult(target, [target], target.Position);
         return true;
     }
+    */
 
     // Early Analysis use
     private bool UseEarlyAnalysis(out IAction? action)
