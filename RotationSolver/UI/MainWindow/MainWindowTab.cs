@@ -10,43 +10,46 @@ internal enum MainWindowTab : byte
 	[TabSkip] About,
 	[TabSkip] Rotation,
 
-	[Description("Useful information and macro list.")]
+	[Description("Information about RSR, and the macro list.")]
 	Main,
 
-	[Description("Rotation specific configs.")]
+	[Description("Settings for your current rotation.")]
 	Job,
 
 	[Description("Configure Duty Rotation.")]
 	DutyRotation,
 
-	[Description("Configure abilities and custom conditions for your current job.")]
+	[Description("Actions and their conditions for your current job.")]
 	Actions,
 
-	[Description("Configure reactive actions and status effect lists.")]
+	[Description("Lists of statuses and enemy actions that RSR reacts to.")]
 	List,
 
-	[Description("Configure basic settings.")]
+	[Description("Timing and command settings.")]
 	Basic,
 
-	[Description("Configure user interface settings.")]
-	UI,
+	[Description("Accent color, sizes, hotbars and window options.")]
+	Appearance,
 
-	[Description("Configure general action usage and control settings.")]
+	[Description("The extra windows RSR can show, and their options.")]
+	Windows,
+
+	[Description("How RSR uses actions, items, heals and raises, and when it turns on and off.")]
 	Auto,
 
-	[Description("Configure targeting settings.")]
+	[Description("Which enemies RSR targets, and in what order.")]
 	Target,
 
-	[Description("Duty specific settings.")]
+	[Description("Settings for specific duties and kinds of content.")]
 	Duty,
 
-	[Description("Configure optional helpful features.")]
+	[Description("Events, backups and tweaks.")]
 	Extra,
 
 	[Description("Debug options for developers and rotation writers (disable when not in use).")]
 	Debug,
 
-	[Description("Configure AutoDuty settings and view related information.")]
+	[Description("AutoDuty settings and status.")]
 	AutoDuty,
 }
 
@@ -64,7 +67,8 @@ internal static class MainWindowTabExtensions
 			MainWindowTab.Actions => FontAwesomeIcon.Bolt,
 			MainWindowTab.List => FontAwesomeIcon.ListUl,
 			MainWindowTab.Basic => FontAwesomeIcon.SlidersH,
-			MainWindowTab.UI => FontAwesomeIcon.Desktop,
+			MainWindowTab.Appearance => FontAwesomeIcon.Palette,
+			MainWindowTab.Windows => FontAwesomeIcon.WindowRestore,
 			MainWindowTab.Auto => FontAwesomeIcon.Robot,
 			MainWindowTab.Target => FontAwesomeIcon.Crosshairs,
 			MainWindowTab.Duty => FontAwesomeIcon.Shield,
@@ -87,7 +91,8 @@ internal static class MainWindowTabExtensions
 			MainWindowTab.Actions => "技能",
 			MainWindowTab.List => "列表",
 			MainWindowTab.Basic => "基础",
-			MainWindowTab.UI => "界面",
+			MainWindowTab.Appearance => "外观",
+			MainWindowTab.Windows => "窗口",
 			MainWindowTab.Auto => "自动",
 			MainWindowTab.Target => "目标",
 			MainWindowTab.Extra => "额外",

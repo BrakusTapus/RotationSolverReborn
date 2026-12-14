@@ -23,8 +23,12 @@ namespace RotationSolver;
 public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 {
 	private readonly WindowSystem windowSystem;
+	private readonly WindowAppearanceStore windowAppearance = new();
+	private bool windowAppearancePending;
 
 	private static MainWindow? _mainWindow;
+	private static bool _restoreMainWindowPending;
+	private static bool _restoreStateWindowPending;
 	private static FullControlWindow? _fullControlWindow;
 	private static NextActionWindow? _nextActionWindow;
 	private static InterceptedActionWindow? _interceptedActionWindow;
@@ -48,7 +52,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	{
 		ECommonsMain.Init(pluginInterface, this, ECommons.Module.DalamudReflector, ECommons.Module.ObjectFunctions);
 
-		M3.ElementBaseline = 0.75f;
+		M3.ElementBaseline = M3Appearance.StandardElementBaseline;
 		M3.Initialize(pluginInterface, Service.Config);
 		M3Tooltip.Handler = ImguiTooltips.ShowTooltip;
 
@@ -98,13 +102,13 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 		var textureWarmupTask = Svc.Framework.Run(() =>
 		{
 			_ = ThreadLoadImageHandler.TryGetIconTextureWrap(0, true, out _);
-		});
+		}, cancellationToken);
 
 		try
 		{
 			if (File.Exists(Svc.PluginInterface.ConfigFile.FullName))
 			{
-				var json = await File.ReadAllTextAsync(Svc.PluginInterface.ConfigFile.FullName);
+				var json = await File.ReadAllTextAsync(Svc.PluginInterface.ConfigFile.FullName, cancellationToken);
 				var oldConfigs = JsonConvert.DeserializeObject<Configs>(json) ?? new Configs();
 
 				var newConfigs = Configs.Migrate(oldConfigs);
@@ -126,7 +130,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			Service.Config = new Configs();
 		}
 
-		await OtherConfiguration.InitAsync();
+		await OtherConfiguration.InitAsync(cancellationToken);
 
 		await textureWarmupTask;
 
@@ -153,7 +157,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			ClientState_TerritoryChanged(Svc.ClientState.TerritoryType);
 
 			ChangeUITranslation();
-		});
+		}, cancellationToken);
 	}
 
 	private static void BackupUnreadableConfig()
@@ -256,9 +260,31 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
-		M3Window.DefaultDensity = Service.Config.UiCompactLayout ? M3Density.Tight : M3Density.Compact;
+		M3Appearance.ApplyDensity();
 		M3.BeginFrame();
+		if (_restoreMainWindowPending)
+		{
+			_restoreMainWindowPending = false;
+			_mainWindow?.Restore();
+		}
+
+		if (_restoreStateWindowPending)
+		{
+			_restoreStateWindowPending = false;
+			_stateControlWindow?.Restore();
+		}
+
+		if (windowAppearance.Sync(windowSystem, Service.Config.WindowOpacities, Service.Config.WindowBlurs))
+		{
+			windowAppearancePending = true;
+		}
+
 		windowSystem.Draw();
+		if (windowAppearancePending && !ImGui.IsAnyItemActive())
+		{
+			windowAppearancePending = false;
+			Service.Config.Save();
+		}
 	}
 
 	internal static void ChangeUITranslation()
@@ -279,7 +305,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	{
 		if (_mainWindow is { IsOpen: true, IsMinimized: true })
 		{
-			_mainWindow.Restore();
+			_restoreMainWindowPending = true;
 			return;
 		}
 
@@ -290,7 +316,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 	{
 		if (_stateControlWindow is { IsOpen: true, IsMinimized: true })
 		{
-			_stateControlWindow.Restore();
+			_restoreStateWindowPending = true;
 			return;
 		}
 
@@ -320,8 +346,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 			return;
 		}
 
-		_mainWindow.IsOpen = true;
-		_mainWindow.Restore();
+		_mainWindow.OpenAndRestore();
 		if (tab.HasValue)
 		{
 			_mainWindow.SetActiveTab(tab.Value);
@@ -404,6 +429,7 @@ public sealed class RotationSolverPlugin : IAsyncDalamudPlugin
 
 		ActionTracer.Shutdown();
 
+		windowAppearance.Sync(windowSystem, Service.Config.WindowOpacities, Service.Config.WindowBlurs);
 		Service.Config.Save();
 
 		var saveLists = OtherConfiguration.Save();
