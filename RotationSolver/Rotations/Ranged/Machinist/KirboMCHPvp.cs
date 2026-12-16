@@ -324,7 +324,23 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
     }
 
-    /* Old method using LinQ
+    #region Frontline LB
+
+    private sealed record RoleFrontlineProfile(
+        float MedianDamageTakenModifier,
+        uint MedianMaxHp
+    );
+
+    // Median Damage Taken modifiers and Median Max HP per role from Frontline tables
+    private static readonly Dictionary<JobRole, RoleFrontlineProfile> RoleProfiles = new()
+    {
+        { JobRole.Tank,           new RoleFrontlineProfile(-0.475f, 64500) },
+        { JobRole.Melee,          new RoleFrontlineProfile(-0.525f, 61500) },
+        { JobRole.RangedPhysical, new RoleFrontlineProfile(-0.300f, 58500) },
+        { JobRole.RangedMagical,  new RoleFrontlineProfile(-0.300f, 55500) },
+        { JobRole.Healer,         new RoleFrontlineProfile(-0.275f, 54000) },
+    };
+
     private bool UseMCHLBFrontline(out IAction? action)
     {
         action = null;
@@ -333,58 +349,50 @@ public sealed class KirboMCHPvp : MachinistRotation
             return false;
         }
 
-        // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
-        //const int EstimatedLBDamage = 28000;
-        //const int MinEffectiveHp = (int)(EstimatedLBDamage * 0.55);
+        float battleHighMultiplier = GetBattleHighMultiplier();
+        double rawLbDamage = 40000.0 * battleHighMultiplier;
 
-        float battleHighMultiplier = 1.0f;
+        IBattleChara? bestTarget = null;
+        uint lowestHp = uint.MaxValue;
 
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighV))
+        foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
         {
-            battleHighMultiplier = 1.50f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIv))
-        {
-            battleHighMultiplier = 1.40f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIii))
-        {
-            battleHighMultiplier = 1.30f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIi))
-        {
-            battleHighMultiplier = 1.20f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighI))
-        {
-            battleHighMultiplier = 1.10f;
+            if (obj.DistanceToPlayer() > 50 ||
+                (!IsPlayerCharacter(battleChara: obj) && !obj.IsDummy()) ||
+                obj.CurrentMp > 3500 ||
+                obj.ShieldPercentage > 0 ||
+                obj.HasStatus(isFromSelf: false, StatusID.Guard))
+            {
+                continue;
+            }
+
+            if (!TryGetRoleProfile(obj, out RoleFrontlineProfile? profile) || profile == null)
+            {
+                continue;
+            }
+
+            // Actual damage this role is expected to take after its median Damage Taken modifier
+            double effectiveMultiplier = Math.Max(0.05, 1.0 + profile.MedianDamageTakenModifier);
+            uint expectedDamage = (uint)Math.Floor(rawLbDamage * effectiveMultiplier);
+
+            // Optional floor to avoid wasting LB on near-dead targets a regular GCD can finish,
+            // and upper bound equal to expected damage taken (plus a small safety margin if desired)
+            uint minTargetHp = (uint)Math.Floor(expectedDamage * 0.35);
+            uint maxKillableHp = expectedDamage;
+
+            // Sanity cap against roles with much higher median HP pools (e.g., Tanks/Melee if ever enabled)
+            uint maxRoleHpCap = Math.Min(maxKillableHp, profile.MedianMaxHp);
+
+            if (obj.CurrentHp >= minTargetHp &&
+                obj.CurrentHp <= maxRoleHpCap &&
+                obj.CurrentHp < lowestHp)
+            {
+                lowestHp = obj.CurrentHp;
+                bestTarget = obj;
+            }
         }
 
-        uint EstimatedLBDamage = (uint)(28000 * battleHighMultiplier);
-        uint MinEffectiveHp = (uint)(EstimatedLBDamage * 0.55);
-
-        IBattleChara? target = CustomRotation.AllHostileTargets
-        .Where(predicate: obj =>
-                obj.DistanceToPlayer() <= 50 &&
-                (IsPlayerCharacter(battleChara: obj) || obj.IsDummy()) &&
-                obj.CurrentMp <= 3500 &&
-                obj.ShieldPercentage <= 0 &&
-                !obj.HasStatus(isFromSelf: true, StatusID.Guard) &&
-                !obj.IsJobCategory(role: JobRole.Tank) &&
-                !obj.IsJobCategory(role: JobRole.Melee) &&
-                    (
-                     obj.IsJobCategory(role: JobRole.Healer) ||
-                     obj.IsJobCategory(role: JobRole.RangedPhysical) ||
-                     obj.IsJobCategory(role: JobRole.RangedMagical)
-                    ) &&
-                obj.CurrentHp >= MinEffectiveHp &&
-                obj.CurrentHp <= EstimatedLBDamage
-                //obj.GetTTK()                
-                )
-        .OrderBy(obj => obj.CurrentHp)
-        .FirstOrDefault();
-
-        if (target == null)
+        if (bestTarget == null)
         {
             return false;
         }
@@ -394,11 +402,58 @@ public sealed class KirboMCHPvp : MachinistRotation
             return false;
         }
 
-        MarksmansSpitePvP.Target = new TargetResult(Target: target, [target], Position: target.Position);
+        MarksmansSpitePvP.Target = new TargetResult(Target: bestTarget, [bestTarget], Position: bestTarget.Position);
         return true;
     }
-    */
 
+    private static float GetBattleHighMultiplier()
+    {
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighV))
+        {
+            return 1.50f;
+        }
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIv))
+        {
+            return 1.40f;
+        }
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIii))
+        {
+            return 1.30f;
+        }
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIi))
+        {
+            return 1.20f;
+        }
+        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighI))
+        {
+            return 1.10f;
+        }
+
+        return 1.0f;
+    }
+
+    private static bool TryGetRoleProfile(IBattleChara obj, out RoleFrontlineProfile? profile)
+    {
+        // Check Healer, RangedPhysical, and RangedMagical first (or expand to Tank/Melee if desired)
+        foreach (var kvp in RoleProfiles)
+        {
+            if (kvp.Key is JobRole.Tank or JobRole.Melee)
+            {
+                continue;
+            }
+
+            if (obj.IsJobCategory(role: kvp.Key))
+            {
+                profile = kvp.Value;
+                return true;
+            }
+        }
+
+        profile = null;
+        return false;
+    }
+
+    /*  Old method
     private bool UseMCHLBFrontline(out IAction? action)
     {
         action = null;
@@ -408,8 +463,6 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
 
         // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
-        //const int EstimatedLBDamage = 28000;
-        //const int MinEffectiveHp = (int)(EstimatedLBDamage * 0.55);
 
         float battleHighMultiplier = 1.0f;
 
@@ -477,6 +530,10 @@ public sealed class KirboMCHPvp : MachinistRotation
         return true;
     }
 
+    */
+    #endregion
+
+    #region Crystaline Conflict LB
     //Target:  class-level: only include roles you actually want to consider for LB
     private static readonly Dictionary<JobRole, (int minHp, int maxHp)> LbTargetThresholds = new()
     {
@@ -600,6 +657,9 @@ public sealed class KirboMCHPvp : MachinistRotation
         return true;
     }
     */
+
+    #endregion
+
     #endregion
 
     private bool UseEagleEyeShot(out IAction? action)
@@ -642,44 +702,6 @@ public sealed class KirboMCHPvp : MachinistRotation
         EagleEyeShotPvP.Target = new TargetResult(target, [target], target.Position);
         return true;
     }
-
-    /* Old method using LinQ
-    // Eagle Eye Shot Logic
-    private bool UseEagleEyeShot(out IAction? action)
-    {
-
-        action = null;
-
-        // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
-        const int EstimatedDamage = 12000;
-        const int MinEffectiveHp = (int)(EstimatedDamage * 0.1); // ~1200
-
-        IBattleChara? target = CustomRotation.AllHostileTargets
-        .Where(obj =>
-            obj.CurrentHp >= MinEffectiveHp &&
-            !obj.IsJobCategory(JobRole.Tank) &&
-            !obj.IsJobCategory(JobRole.Melee) &&
-            (obj.IsJobCategory(JobRole.Healer) ||
-             obj.IsJobCategory(JobRole.RangedPhysical) ||
-             obj.IsJobCategory(JobRole.RangedMagical)) &&
-            obj.DistanceToPlayer() <= 40)
-        .OrderBy(obj => obj.CurrentHp)
-        .FirstOrDefault();
-
-        if (target == null)
-        {
-            return false;
-        }
-
-        if (!EagleEyeShotPvP.CanUse(out action))
-        {
-            return false;
-        }
-
-        EagleEyeShotPvP.Target = new TargetResult(target, [target], target.Position);
-        return true;
-    }
-    */
 
     // Early Analysis use
     private bool UseEarlyAnalysis(out IAction? action)
