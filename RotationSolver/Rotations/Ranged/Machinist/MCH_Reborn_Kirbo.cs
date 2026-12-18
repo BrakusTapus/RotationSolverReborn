@@ -38,9 +38,6 @@ public sealed class MCH_Reborn_Kirbo : MachinistRotation
 
     [RotationConfig(CombatType.PvE, Name = "Restrict Tactician to only be allowed to be used when there are multiple hostile targets")]
     private bool MultiTact { get; set; } = false;
-
-    [RotationConfig(CombatType.PvE, Name = "BMR: Dump Heat before downtime (Experimental)")]
-    public bool BmrDumpBeforeDowntime { get; set; } = true;
     #endregion
 
     #region Countdown logic
@@ -109,20 +106,6 @@ public sealed class MCH_Reborn_Kirbo : MachinistRotation
                 }
             }
             if (HasWildfire && IsLastAction(false, FullMetalFieldPvE))
-            {
-                if (HyperchargePvE.CanUse(out act, skipTTKCheck: true))
-                {
-                    return true;
-                }
-            }
-
-            // === BMR: Dump Heat before downtime ===
-            // If downtime is imminent (<=15s) and we're not in Wildfire, spend Heat aggressively
-            // to avoid losing gauge value during the untargetable phase.
-            // Skip if we're already in pre-burst window (Wildfire coming soon and downtime is far).
-            if (BmrDumpBeforeDowntime && BMRDowntimeWithin(15f)
-                && !HasWildfire && !IsOverheated && (Heat >= 50 || HasHypercharged)
-                && !IsPreBurst)
             {
                 if (HyperchargePvE.CanUse(out act, skipTTKCheck: true))
                 {
@@ -215,16 +198,14 @@ public sealed class MCH_Reborn_Kirbo : MachinistRotation
 
         if (IsBurst) //TODO, add "if FMF not enough level" similiar to code block below
         {
-            var bmrBlockBarrel = BMRDowntimeWithin(GCDTime(2));
-            if (!bmrBlockBarrel && BarrelStabilizerPvE.CanUse(out act))
+            if (BarrelStabilizerPvE.CanUse(out act))
             {
                 return true;
             }
         }
 
         var LowLevelHyperCheck = !AutoCrossbowPvE.EnoughLevel && SpreadShotPvE.CanUse(out _);
-        var bmrBlockWildfire = BMRDowntimeWithin(10f);
-        if (IsBurst && !bmrBlockWildfire)
+        if (IsBurst)
         {
             if (FullMetalFieldPvE.EnoughLevel)
             {
@@ -244,7 +225,7 @@ public sealed class MCH_Reborn_Kirbo : MachinistRotation
             }
             if (!FullMetalFieldPvE.EnoughLevel)
             {
-                if ((Heat >= 50 || HasHypercharged) && ToolChargeSoon(out _) && !LowLevelHyperCheck)
+                if ((Heat >= 50 || HasHypercharged) && ToolChargeSoon(out _)/* && !LowLevelHyperCheck*/)
                 {
                     if (WeaponRemain < (GCDTime(1) / 2))
                     {
