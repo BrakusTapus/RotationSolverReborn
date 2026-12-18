@@ -1,9 +1,7 @@
-﻿using RotationSolver.Rotations.Ranged.Machinist;
-
-namespace RotationSolver.ExtraRotations.Ranged;
+﻿namespace RotationSolver.Rotations.Ranged.Machinist;
 
 [Rotation("Reborn Kirbo", CombatType.PvE, Description = "Lightly edited version of the default Reborn MCH rotation.", GameVersion = "7.58", Disabled = false)]
-[SourceCode(Path = "main/ExtraRotations/Ranged/MCH_Reborn_Kirbo.cs")]
+[SourceCode(Path = "main/Rotations/Ranged/Machinist/MCH_Reborn_Kirbo.cs")]
 [ExtraRotation]
 
 public sealed class MCH_Reborn_Kirbo : MachinistRotation
