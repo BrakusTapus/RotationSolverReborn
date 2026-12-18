@@ -178,7 +178,13 @@ public sealed class KirboMCHPvp : MachinistRotation
     {
         act = null;
 
-        if (EmergencyHealing && EmergencyLowHP(out act))
+        //if (EmergencyHealing && EmergencyLowHP(out act))
+        //{
+        //    return true;
+        //}
+
+        // early bravery
+        if (UseEarlyBravery(out act))
         {
             return true;
         }
@@ -195,8 +201,14 @@ public sealed class KirboMCHPvp : MachinistRotation
             return true;
         }
 
+        // BlazingShot
+        if (IsPvPOverheated && BlazingShotPvP.CanUse(out act))
+        {
+            return true;
+        }
+
         // Drill
-        if (!IsPvPOverheated && DrillPvP.CanUse(out act, usedUp: true) && Player.HasStatus(true, StatusID.DrillPrimed))
+        if (!IsPvPOverheated && DrillPvP.CanUse(out act, usedUp: true))
         {
             return true;
         }
@@ -208,18 +220,9 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
 
         // Uses BioBlaster automatically when a Target is in range
-        if (!IsPvPOverheated && BioblasterPvP.CanUse(out act, usedUp: true, skipAoeCheck: true) && Player.HasStatus(true, StatusID.BioblasterPrimed))
+        if (!IsPvPOverheated && BioblasterPvP.CanUse(out act, usedUp: true, skipAoeCheck: true))
         {
             return true;
-        }
-
-        // BlazingShot
-        if (BlazingShotPvP.CanUse(out act))
-        {
-            if (Player != null && Player.HasStatus(true, StatusID.Overheated_3149))
-            {
-                return true;
-            }
         }
 
         // Scattergun is used if Player is not overheated and available
@@ -229,13 +232,13 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
 
         // Chainsaw
-        if (!IsPvPOverheated && ChainSawPvP.CanUse(out act, usedUp: false, skipAoeCheck: true) && Player.HasStatus(true, StatusID.ChainSawPrimed))
+        if (!IsPvPOverheated && ChainSawPvP.CanUse(out act, usedUp: false, skipAoeCheck: true))
         {
             return true;
         }
 
         // Air Anchor is used if Player is not overheated and available
-        if (!IsPvPOverheated && AirAnchorPvP.CanUse(out act) && Player.HasStatus(true, StatusID.AirAnchorPrimed))
+        if (!IsPvPOverheated && AirAnchorPvP.CanUse(out act))
         {
             return true;
         }
@@ -604,6 +607,31 @@ public sealed class KirboMCHPvp : MachinistRotation
         return false;
     }
 
+    // Early bravery use
+    private bool UseEarlyBravery(out IAction? action)
+    {
+        action = null;
+        if (Player == null)
+        {
+            return false;
+        }
+
+        if (InCombat || NumberOfHostilesInRangeOf(28) == 0 || Player.HasStatus(true, StatusID.Bravery) || Player.TimeAlive() <= 3f)
+        {
+            return false;
+        }
+
+        if (!Player.HasStatus(true, StatusID.Bravery))
+        {
+            if (BraveryPvP.CanUse(out action))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     #endregion Extra Methods
 
     #region Status Display
@@ -789,7 +817,7 @@ public sealed class KirboMCHPvp : MachinistRotation
     private static void ModifyAltAnalysisPvP(ref Engine.Actions.ActionSetting setting)
     {
         // Add your modifications here, for example:
-        setting.ActionCheck = () => !HasAnalysis && HasHostilesInRange;
+        setting.ActionCheck = () => !HasAnalysis && NumberOfHostilesInRangeOf(28) >= 1;
         setting.IsFriendly = true;
         setting.StatusProvide = [StatusID.Analysis];
     }
