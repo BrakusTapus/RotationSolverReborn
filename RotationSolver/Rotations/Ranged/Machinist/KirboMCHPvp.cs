@@ -4,6 +4,7 @@ using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using ECommons.DalamudServices;
+using ECommons.ExcelServices;
 using ECommons.GameFunctions;
 using RotationSolver.Rotations.Ranged.Machinist;
 using RotationSolver.UI;
@@ -81,8 +82,10 @@ public sealed class KirboMCHPvp : MachinistRotation
     [RotationConfig(CombatType.PvP, Name = "AnalysisOnChainsaw")]
     private bool AnalysisOnChainsaw { get; set; } = true;
 
+    /* Turrent code not working properly yet
     [RotationConfig(CombatType.PvP, Name = "Auto Bishop")]
     private bool AutoBishop { get; set; } = false;
+    */
 
     [RotationConfig(CombatType.PvP, Name = "Emergency Healing")]
     private bool EmergencyHealing { get; set; } = false;
@@ -101,12 +104,14 @@ public sealed class KirboMCHPvp : MachinistRotation
             return true;
         }
 
+        /* Turret doesn't really work properly atm
         // Bishop Turret should be used off cooldown
         // Note: Could prolly be improved using 'ChoiceTarget' in the IBaseAction
         if (AutoBishop && BishopAutoturretPvP.CanUse(out act, skipAoeCheck: true, usedUp: true)) // Without MustUse, returns CastType 7 invalid // BishopAutoturretPvP.action.CastType
         {
             return true;
         }
+        */
 
         // Bravery
         if (BraveryPvP.CanUse(out act) && BraveryPvP.Info.IsOnSlot && NumberOfAllHostilesInRange > 0 && nextGCD.IsTheSameTo(false, ActionID.FullMetalFieldPvP, ActionID.DrillPvP, (ActionID)29415, ActionID.ChainSawPvP))
