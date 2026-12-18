@@ -3,16 +3,12 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using ECommons.GameFunctions;
-using RotationSolver.Rotations.Ranged.Machinist;
-using RotationSolver.UI;
 
-namespace RotationSolver.ExtraRotations.Ranged;
+namespace RotationSolver.Rotations.Ranged.Machinist;
 
 [Rotation("KirboMCH", CombatType.PvP, GameVersion = "7.58", Description = "Kirbo's Machinist PvP Rotation!", Disabled = false)]
-[SourceCode(Path = "main/ExtraRotations/Ranged/KirboMCHPvp.cs")]
+[SourceCode(Path = "main/Rotations/Ranged/Machinist/KirboMCHPvp.cs")]
 [ExtraRotation]
 public sealed class KirboMCHPvp : MachinistRotation
 {
@@ -50,7 +46,7 @@ public sealed class KirboMCHPvp : MachinistRotation
     private enum LBMethod
     {
         [Description("Frontline")] Frontline,
-        [Description("MCH LB 4")] MCHLB4
+        [Description("Crystalline Conflict")] CrystallineConflict
     }
     #endregion
 
@@ -312,6 +308,11 @@ public sealed class KirboMCHPvp : MachinistRotation
     #endregion
 
     #region Limit Break
+
+    // Animation lock time for Marksman's Spite is ~1.60s (1600ms)
+    private static IBaseAction MarksmansSpitePvP { get; } = new BaseAction((ActionID)29415);
+
+    // 
     private bool TryUseLB(out IAction? act)
     {
         act = default;
@@ -319,10 +320,10 @@ public sealed class KirboMCHPvp : MachinistRotation
         switch (LBMethodPicker)
         {
             case LBMethod.Frontline:
-                return UseMCHLBFrontline(action: out act);
+                return TryUseFrontlineLB(action: out act);
 
-            case LBMethod.MCHLB4:
-                return UseMCHLB4(action: out act);
+            case LBMethod.CrystallineConflict:
+                return TryUseCrystallineConflictLB(action: out act);
 
             default:
                 return false;
@@ -346,10 +347,10 @@ public sealed class KirboMCHPvp : MachinistRotation
         { JobRole.Healer,         new RoleFrontlineProfile(-0.275f, 54000) },
     };
 
-    private bool UseMCHLBFrontline(out IAction? action)
+    private bool TryUseFrontlineLB(out IAction? action)
     {
         action = null;
-        if (CurrentLimitBreakLevel == 0)
+        if (LimitBreakLevel == 0)
         {
             return false;
         }
@@ -458,84 +459,6 @@ public sealed class KirboMCHPvp : MachinistRotation
         return false;
     }
 
-    /*  Old method
-    private bool UseMCHLBFrontline(out IAction? action)
-    {
-        action = null;
-        if (CurrentLimitBreakLevel == 0)
-        {
-            return false;
-        }
-
-        // https://na.finalfantasyxiv.com/lodestone/playguide/contentsguide/frontline/4/
-
-        float battleHighMultiplier = 1.0f;
-
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighV))
-        {
-            battleHighMultiplier = 1.50f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIv))
-        {
-            battleHighMultiplier = 1.40f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIii))
-        {
-            battleHighMultiplier = 1.30f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIi))
-        {
-            battleHighMultiplier = 1.20f;
-        }
-        else if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighI))
-        {
-            battleHighMultiplier = 1.10f;
-        }
-
-        uint EstimatedLBDamage = (uint)(28000 * battleHighMultiplier);
-        uint MinEffectiveHp = (uint)(EstimatedLBDamage * 0.55);
-
-        IBattleChara? target = null;
-        uint lowestHp = uint.MaxValue;
-
-        foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
-        {
-            if (obj.DistanceToPlayer() <= 50 &&
-                (IsPlayerCharacter(battleChara: obj) || obj.IsDummy()) &&
-                obj.CurrentMp <= 3500 &&
-                obj.ShieldPercentage <= 0 &&
-                !obj.HasStatus(isFromSelf: true, StatusID.Guard) &&
-                !obj.IsJobCategory(role: JobRole.Tank) &&
-                !obj.IsJobCategory(role: JobRole.Melee) &&
-                (
-                    obj.IsJobCategory(role: JobRole.Healer) ||
-                    obj.IsJobCategory(role: JobRole.RangedPhysical) ||
-                    obj.IsJobCategory(role: JobRole.RangedMagical)
-                ) &&
-                obj.CurrentHp >= MinEffectiveHp &&
-                obj.CurrentHp <= EstimatedLBDamage &&
-                obj.CurrentHp < lowestHp)
-            {
-                lowestHp = obj.CurrentHp;
-                target = obj;
-            }
-        }
-
-        if (target == null)
-        {
-            return false;
-        }
-
-        if (!MarksmansSpitePvP.CanUse(out action))
-        {
-            return false;
-        }
-
-        MarksmansSpitePvP.Target = new TargetResult(Target: target, [target], Position: target.Position);
-        return true;
-    }
-
-    */
     #endregion
 
     #region Crystaline Conflict LB
@@ -547,11 +470,11 @@ public sealed class KirboMCHPvp : MachinistRotation
         { JobRole.RangedPhysical, (17000, 30000) },
     };
 
-    private bool UseMCHLB4(out IAction? action)
+    private bool TryUseCrystallineConflictLB(out IAction? action)
     {
         action = null;
 
-        if (CurrentLimitBreakLevel == 0)
+        if (LimitBreakLevel == 0)
         {
             return false;
         }
@@ -610,63 +533,11 @@ public sealed class KirboMCHPvp : MachinistRotation
         MarksmansSpitePvP.Target = new TargetResult(best, new[] { best }, best.Position);
         return true;
     }
-
-    /* Old method using LinQ
-    // TODO Rename to "UseMCHLBCrystalineConflict" and refactor logic to match using Marksman's Spite in CC
-    private bool UseMCHLB4(out IAction? action)
-    {
-        action = null;
-
-        if (CurrentLimitBreakLevel == 0)
-        {
-            return false;
-        }
-
-        if (IsGuarded())
-        {
-            return false;
-        }
-
-        if (!MarksmansSpitePvP.CanUse(out action))
-        {
-            return false;
-        }
-
-        // Filter only allowed job roles (Healer / RangedMagical / RangedPhysical) via threshold map
-        List<IBattleChara> candidates = CustomRotation.AllHostileTargets
-        .Where(obj => obj.IsTargetable)
-        .Where(obj => obj.DistanceToPlayer() <= 50)
-        .Where(obj => !TargetHasGuard(obj))
-        .Where(obj =>
-        {
-            foreach (KeyValuePair<JobRole, (int minHp, int maxHp)> kv in LbTargetThresholds)
-            {
-                if (obj.IsJobCategory(kv.Key))
-                {
-                    (int minHp, int maxHp) = kv.Value;
-                    return obj.CurrentHp >= minHp && obj.CurrentHp <= maxHp;
-                }
-            }
-            return false; // exclude any job role not in the dictionary (e.g., Melee/Tank)
-        })
-        .OrderBy(obj => obj.CurrentHp)
-        .ToList();
-
-        if (candidates.Count == 0)
-        {
-            return false;
-        }
-
-        IBattleChara best = candidates.First();
-        MarksmansSpitePvP.Target = new TargetResult(best, new[] { best }, best.Position);
-        return true;
-    }
-    */
-
     #endregion
 
-    #endregion
+    #endregion Limit Break
 
+    // Eagle Eye use
     private bool UseEagleEyeShot(out IAction? action)
     {
         action = null;
@@ -733,12 +604,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         return false;
     }
 
-    #endregion
-
-    #region MCH LB
-    // Animation lock time for Marksman's Spite is ~1.60s (1600ms)
-    private static IBaseAction MarksmansSpitePvP { get; } = new BaseAction((ActionID)29415);
-    #endregion
+    #endregion Extra Methods
 
     #region Status Display
     public override bool ShowStatus => true;
@@ -753,91 +619,90 @@ public sealed class KirboMCHPvp : MachinistRotation
         {
             if (child.Success)
             {
-                var actionSheet = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-                ImGui.InputInt("Action ID", ref _debugActionId);
-                if (_debugActionId < 0)
-                {
-                    _debugActionId = 0;
-                }
+                //var actionSheet = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Action>();
+                //ImGui.InputInt("Action ID", ref _debugActionId);
+                //if (_debugActionId < 0)
+                //{
+                //    _debugActionId = 0;
+                //}
 
-                if (actionSheet != null)
-                {
-                    var action = actionSheet.GetRow((uint)_debugActionId);
-                    if (IconSet.GetTexture(action.Icon, out Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? image) && image?.Handle != null)
-                    {
-                        ImGui.Image(image.Handle, Vector2.One * 24 * ImGuiHelpers.GlobalScale);
-                    }
-                    ImGui.Text("Identity");
-                    ImGui.Text($"Action ID: {_debugActionId}");
-                    ImGui.Text($"Name: {action.Name}");
-                    ImGui.Text($"Action Category: {action.ActionCategory.Value.Name}");
-                    ImGui.Text($"Class Job: {action.ClassJob.Value.Name}");
-                    ImGui.Text($"Class Job Category: {action.ClassJobCategory.Value.Name}");
-                    ImGui.Text($"Class Job Level: {action.ClassJobLevel}");
-                    ImGui.Text($"Is Player Action: {action.IsPlayerAction}");
-                    ImGui.Text($"Is Role Action: {action.IsRoleAction}");
-                    ImGui.Text($"Is PvP: {action.IsPvP}");
-                    ImGui.Text($"Equivalence Group: {action.EquivalenceGroup}");
+                //if (actionSheet != null)
+                //{
+                //    var action = actionSheet.GetRow((uint)_debugActionId);
+                //    if (IconSet.GetTexture(action.Icon, out Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? image) && image?.Handle != null)
+                //    {
+                //        ImGui.Image(image.Handle, Vector2.One * 24 * ImGuiHelpers.GlobalScale);
+                //    }
+                //    ImGui.Text("Identity");
+                //    ImGui.Text($"Action ID: {_debugActionId}");
+                //    ImGui.Text($"Name: {action.Name}");
+                //    ImGui.Text($"Action Category: {action.ActionCategory.Value.Name}");
+                //    ImGui.Text($"Class Job: {action.ClassJob.Value.Name}");
+                //    ImGui.Text($"Class Job Category: {action.ClassJobCategory.Value.Name}");
+                //    ImGui.Text($"Class Job Level: {action.ClassJobLevel}");
+                //    ImGui.Text($"Is Player Action: {action.IsPlayerAction}");
+                //    ImGui.Text($"Is Role Action: {action.IsRoleAction}");
+                //    ImGui.Text($"Is PvP: {action.IsPvP}");
+                //    ImGui.Text($"Equivalence Group: {action.EquivalenceGroup}");
 
-                    ImGui.Text("Timing");
-                    ImGui.Text($"Cast Time: {action.Cast100ms * 0.1f}s");
-                    ImGui.Text($"Extra Cast Time: {action.ExtraCastTime100ms * 0.1f}s");
-                    ImGui.Text($"Recast Time: {action.Recast100ms * 0.1f}s");
-                    ImGui.Text($"Cooldown Group: {action.CooldownGroup}");
-                    ImGui.Text($"Additional Cooldown Group: {action.AdditionalCooldownGroup}");
-                    ImGui.Text($"Max Charges: {action.MaxCharges}");
+                //    ImGui.Text("Timing");
+                //    ImGui.Text($"Cast Time: {action.Cast100ms * 0.1f}s");
+                //    ImGui.Text($"Extra Cast Time: {action.ExtraCastTime100ms * 0.1f}s");
+                //    ImGui.Text($"Recast Time: {action.Recast100ms * 0.1f}s");
+                //    ImGui.Text($"Cooldown Group: {action.CooldownGroup}");
+                //    ImGui.Text($"Additional Cooldown Group: {action.AdditionalCooldownGroup}");
+                //    ImGui.Text($"Max Charges: {action.MaxCharges}");
 
-                    ImGui.Text("Targeting");
-                    ImGui.Text($"Range: {action.Range}");
-                    ImGui.Text($"Effect Range (Radius): {action.EffectRange}");
-                    ImGui.Text($"X Axis Modifier: {action.XAxisModifier}");
-                    ImGui.Text($"Cast Type: {action.CastType}");
-                    ImGui.Text($"Target Area: {action.TargetArea}");
-                    ImGui.Text($"Can Target Self: {action.CanTargetSelf}");
-                    ImGui.Text($"Can Target Party: {action.CanTargetParty}");
-                    ImGui.Text($"Can Target Alliance: {action.CanTargetAlliance}");
-                    ImGui.Text($"Can Target Hostile: {action.CanTargetHostile}");
-                    ImGui.Text($"Can Target Ally: {action.CanTargetAlly}");
-                    ImGui.Text($"Can Target Own Pet: {action.CanTargetOwnPet}");
-                    ImGui.Text($"Can Target Party Pet: {action.CanTargetPartyPet}");
-                    ImGui.Text($"Dead Target Behaviour: {action.DeadTargetBehaviour}");
-                    ImGui.Text($"Requires Line of Sight: {action.RequiresLineOfSight}");
-                    ImGui.Text($"Need to Face Target: {action.NeedToFaceTarget}");
+                //    ImGui.Text("Targeting");
+                //    ImGui.Text($"Range: {action.Range}");
+                //    ImGui.Text($"Effect Range (Radius): {action.EffectRange}");
+                //    ImGui.Text($"X Axis Modifier: {action.XAxisModifier}");
+                //    ImGui.Text($"Cast Type: {action.CastType}");
+                //    ImGui.Text($"Target Area: {action.TargetArea}");
+                //    ImGui.Text($"Can Target Self: {action.CanTargetSelf}");
+                //    ImGui.Text($"Can Target Party: {action.CanTargetParty}");
+                //    ImGui.Text($"Can Target Alliance: {action.CanTargetAlliance}");
+                //    ImGui.Text($"Can Target Hostile: {action.CanTargetHostile}");
+                //    ImGui.Text($"Can Target Ally: {action.CanTargetAlly}");
+                //    ImGui.Text($"Can Target Own Pet: {action.CanTargetOwnPet}");
+                //    ImGui.Text($"Can Target Party Pet: {action.CanTargetPartyPet}");
+                //    ImGui.Text($"Dead Target Behaviour: {action.DeadTargetBehaviour}");
+                //    ImGui.Text($"Requires Line of Sight: {action.RequiresLineOfSight}");
+                //    ImGui.Text($"Need to Face Target: {action.NeedToFaceTarget}");
 
-                    ImGui.Text("Behaviour");
-                    ImGui.Text($"Behaviour Type: {action.BehaviourType}");
-                    ImGui.Text($"Auto Attack Behaviour: {action.AutoAttackBehaviour}");
-                    ImGui.Text($"Attack Type: {action.AttackType.Value.Name}"); // something here is throwing warning logs
-                    ImGui.Text($"Aspect: {action.Aspect}");
-                    ImGui.Text($"Affects Position: {action.AffectsPosition}");
-                    ImGui.Text($"Preserves Combo: {action.PreservesCombo}");
-                    ImGui.Text($"Can Use While Mounted: {action.CanUseWhileMounted}");
+                //    ImGui.Text("Behaviour");
+                //    ImGui.Text($"Behaviour Type: {action.BehaviourType}");
+                //    ImGui.Text($"Auto Attack Behaviour: {action.AutoAttackBehaviour}");
+                //    ImGui.Text($"Attack Type: {action.AttackType.Value.Name}"); // something here is throwing warning logs
+                //    ImGui.Text($"Aspect: {action.Aspect}");
+                //    ImGui.Text($"Affects Position: {action.AffectsPosition}");
+                //    ImGui.Text($"Preserves Combo: {action.PreservesCombo}");
+                //    ImGui.Text($"Can Use While Mounted: {action.CanUseWhileMounted}");
 
-                    ImGui.Text("Costs");
-                    ImGui.Text($"Primary Cost Type: {action.PrimaryCostType}");
-                    ImGui.Text($"Primary Cost Value: {action.PrimaryCostValue}");
-                    ImGui.Text($"Secondary Cost Type: {action.SecondaryCostType}");
+                //    ImGui.Text("Costs");
+                //    ImGui.Text($"Primary Cost Type: {action.PrimaryCostType}");
+                //    ImGui.Text($"Primary Cost Value: {action.PrimaryCostValue}");
+                //    ImGui.Text($"Secondary Cost Type: {action.SecondaryCostType}");
 
-                    ImGui.Text("Refs");
-                    ImGui.Text($"Action Combo: {action.ActionCombo.RowId} ({action.ActionCombo.Value.Name})");
-                    ImGui.Text($"Status Gain Self: {action.StatusGainSelf.RowId} ({action.StatusGainSelf.Value.Name})");
-                    ImGui.Text($"Action Proc Status: {action.ActionProcStatus.RowId}");
+                //    ImGui.Text("Refs");
+                //    ImGui.Text($"Action Combo: {action.ActionCombo.RowId} ({action.ActionCombo.Value.Name})");
+                //    ImGui.Text($"Status Gain Self: {action.StatusGainSelf.RowId} ({action.StatusGainSelf.Value.Name})");
+                //    ImGui.Text($"Action Proc Status: {action.ActionProcStatus.RowId}");
 
-                    ImGui.Text("Logging");
-                    ImGui.Text($"Log Cast Message: {action.LogCastMessage}");
-                    ImGui.Text($"Log Miss Message: {action.LogMissMessage}");
-                    ImGui.Text($"Log Action Message: {action.LogActionMessage}");
-                    //ImGui.Text($"");
-                }
-                else
-                {
-                    ImGui.Text($"actionsheet is null!");
-                }
+                //    ImGui.Text("Logging");
+                //    ImGui.Text($"Log Cast Message: {action.LogCastMessage}");
+                //    ImGui.Text($"Log Miss Message: {action.LogMissMessage}");
+                //    ImGui.Text($"Log Action Message: {action.LogActionMessage}");
+                //    //ImGui.Text($"");
+                //}
+                //else
+                //{
+                //    ImGui.Text($"actionsheet is null!");
+                //}
                 ImGui.Separator();
                 ImGui.Text("Player HPP: " + Player?.GetHealthRatio());
                 ImGui.Text($"Current LB Method: {typeof(LBMethod).GetMember(LBMethodPicker.ToString())[0].GetCustomAttribute<DescriptionAttribute>()?.Description ?? LBMethodPicker.ToString()}");
-                ImGui.Text("LimitBreakLevel: " + CurrentLimitBreakLevel);
-                ImguiTooltips.HoveredTooltip("CurrentUnits: " + CurrentCurrentUnits);
+                ImGui.Text("LimitBreakLevel: " + LimitBreakLevel);
                 ImGui.NewLine();
 
                 ImGui.Text("HeatStacks: " + PvP_OverheatedStacks);
@@ -918,66 +783,6 @@ public sealed class KirboMCHPvp : MachinistRotation
     }
     #endregion
 
-    #region Limit Break value
-    [Description("Limit Break Level")]
-    private unsafe static byte CurrentLimitBreakLevel
-    {
-        get
-        {
-            FFXIVClientStructs.FFXIV.Client.Game.UI.LimitBreakController limitBreakController = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance()->LimitBreakController;
-            ushort currentUnits = *&limitBreakController.CurrentUnits;
-
-            if (currentUnits >= 9000)
-            {
-                return 3;
-            }
-            else if (currentUnits >= 6000)
-            {
-                return 2;
-            }
-            else if (currentUnits >= 3000)
-            {
-                return 1;
-            }
-            else
-            {
-                return 0;
-            }
-        }
-    }
-
-    [Description("Current Units")]
-    private unsafe static ushort CurrentCurrentUnits
-    {
-        get
-        {
-            FFXIVClientStructs.FFXIV.Client.Game.UI.LimitBreakController limitBreakController = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance()->LimitBreakController;
-            ushort currentUnits = *&limitBreakController.CurrentUnits;
-
-            return currentUnits;
-        }
-    }
-    #endregion
-
-    #region Notes
-    /*
-        Battle High I:      Damage dealt and healing potency increased by 10%.
-        Battle High II:     Damage dealt and healing potency increased by 20%.
-        Battle High III:    Damage dealt and healing potency increased by 30%.
-        Battle High IV:     Damage dealt and healing potency increased by 40%.
-        Battle High V:      Damage dealt and healing potency increased by 50%.
-
-        Burst order:
-        requirements: wildfire + fmf off cooldown | analysis + drill atleast 1 charge | drill primed status | target within atleast 17 yalms and enough HP (full burst has 61.000 potency)
-        1. Check if player has wildfire buf if true proceed
-        2. next gcd should be full metal field (hits twice) on wildfire target 
-        3. apply analysis next gcd should be drill
-        4. use drill on wildfire target
-        5. use blazing shot on wildfire target this should trigger wildfire to detonate for massive damage
-
-    */
-    #endregion
-
     #region Modified action
     public IBaseAction AltAnalysisPvP => _AltAnalysisPvP.Value;
 
@@ -996,6 +801,5 @@ public sealed class KirboMCHPvp : MachinistRotation
         new BaseAction(ActionID.AnalysisPvP).Setting = setting;
         return new BaseAction(ActionID.AnalysisPvP);
     });
-
     #endregion
 }
