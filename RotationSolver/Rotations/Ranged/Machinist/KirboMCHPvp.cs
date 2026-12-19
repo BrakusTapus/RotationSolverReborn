@@ -43,6 +43,7 @@ public sealed class KirboMCHPvp : MachinistRotation
     private static bool HasAnalysis => StatusHelper.PlayerHasStatus(true, StatusID.Analysis);
     private static float AnalysisStatusTime => StatusHelper.PlayerStatusTime(true, StatusID.Analysis);
     #endregion
+
     private enum LBMethod
     {
         [Description("Frontline")] Frontline,
@@ -51,13 +52,11 @@ public sealed class KirboMCHPvp : MachinistRotation
     #endregion
 
     #region Config Options
-    // Maybe make a config that prevents casting blast charge when trying to run away.
 
     [RotationConfig(CombatType.PvP, Name =
     "• Has 2 logic options how to use Marksman's Spite (Frontline/Crystaline Conflict).\n" +
     "• \n" +
     "• Known issues:\n" +
-    "• Marksman's Spite: Crystaline conflict needs rename and CC specific logic.\n" +
     "• Marksman's Spite: Frontline prevent using on targets that are about to die.\n" +
     "• Burst: I feel as if the burst logic can be better.\n" +
     "• Pew Pew!\n\n")]
@@ -73,7 +72,7 @@ public sealed class KirboMCHPvp : MachinistRotation
     private bool AnalysisOnAirAnchor { get; set; } = false;
 
     [RotationConfig(CombatType.PvP, Name = "AnalysisOnBioBlaster")]
-    private bool AnalysisOnBioBlaster { get; set; } = true;
+    private bool AnalysisOnBioBlaster { get; set; } = false;
 
     [RotationConfig(CombatType.PvP, Name = "AnalysisOnChainsaw")]
     private bool AnalysisOnChainsaw { get; set; } = true;
@@ -95,10 +94,12 @@ public sealed class KirboMCHPvp : MachinistRotation
     {
         act = null;
 
+        /* HealSingleAbility should only be needed
         if (EmergencyHealing && EmergencyLowHP(out act))
         {
             return true;
         }
+        */
 
         /* Turret doesn't really work properly atm
         // Bishop Turret should be used off cooldown
@@ -147,17 +148,6 @@ public sealed class KirboMCHPvp : MachinistRotation
         {
             return true;
         }
-
-        // WildfirePvP Should be used only right after getting the 5th Heat Stacks
-        //if ((IsLastGCD((ActionID)41469) || IsPvPOverheated) &&
-        //    !Player.WillStatusEnd(2f, true, StatusID.Overheated_3149) &&
-        //    CurrentTarget != null &&
-        //    CurrentTarget.GetHealthRatio() >= 0.5 &&
-        //    !CustomRotationEx.IsPvPNpc(CurrentTarget.Name.ToString())
-        //    && WildfirePvP.CanUse(out act))
-        //{
-        //    return true;
-        //}
 
         return base.EmergencyAbility(nextGCD, out act);
     }
