@@ -407,6 +407,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         //}
 
         MarksmansSpitePvP.Target = new TargetResult(Target: bestTarget, [bestTarget], Position: bestTarget.Position);
+        action = MarksmansSpitePvP;
         return true;
     }
 
