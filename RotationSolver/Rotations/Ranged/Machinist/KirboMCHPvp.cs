@@ -405,25 +405,25 @@ public sealed class KirboMCHPvp : MachinistRotation
         return true;
     }
 
-    private static float GetBattleHighMultiplier()
+    private static float GetBattleHighMultiplier() // Turns out BattleHigh source is 'None'. So `isFromSelf: true` should be `isFromSelf: false`
     {
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighV))
+        if (StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighV))
         {
             return 1.50f;
         }
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIv))
+        if (StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighIv))
         {
             return 1.40f;
         }
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIii))
+        if (StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighIii))
         {
             return 1.30f;
         }
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighIi))
+        if (StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighIi))
         {
             return 1.20f;
         }
-        if (StatusHelper.PlayerHasStatus(isFromSelf: true, statusIDs: StatusID.BattleHighI))
+        if (StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighI))
         {
             return 1.10f;
         }
@@ -718,6 +718,8 @@ public sealed class KirboMCHPvp : MachinistRotation
                 //    ImGui.Text($"actionsheet is null!");
                 //}
                 ImGui.Separator();
+                var hasit = StatusHelper.PlayerHasStatus(isFromSelf: false, statusIDs: StatusID.BattleHighV);
+                ImGui.Text("hasit: " + hasit.ToString());
                 ImGui.Text("Player HPP: " + Player?.GetHealthRatio());
                 ImGui.Text($"Current LB Method: {typeof(LBMethod).GetMember(LBMethodPicker.ToString())[0].GetCustomAttribute<DescriptionAttribute>()?.Description ?? LBMethodPicker.ToString()}");
                 ImGui.Text("LimitBreakLevel: " + LimitBreakLevel);
