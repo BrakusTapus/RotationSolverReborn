@@ -348,6 +348,11 @@ public sealed class KirboMCHPvp : MachinistRotation
             return false;
         }
 
+        if (!MarksmansSpitePvP.CanUse(out action))
+        {
+            return false;
+        }
+
         float battleHighMultiplier = GetBattleHighMultiplier();
         double rawLbDamage = 40000.0 * battleHighMultiplier;
 
@@ -396,10 +401,10 @@ public sealed class KirboMCHPvp : MachinistRotation
             return false;
         }
 
-        if (!MarksmansSpitePvP.CanUse(out action))
-        {
-            return false;
-        }
+        //if (!MarksmansSpitePvP.CanUse(out action))
+        //{
+        //    return false;
+        //}
 
         MarksmansSpitePvP.Target = new TargetResult(Target: bestTarget, [bestTarget], Position: bestTarget.Position);
         return true;
