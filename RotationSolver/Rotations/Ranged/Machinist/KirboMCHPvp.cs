@@ -234,7 +234,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
 
         // Blast Charge
-        if (BlastChargePvP.CanUse(out act) && NumberOfHostilesInRangeOf(22) > 0)
+        if (BlastChargePvP.CanUse(out act) && NumberOfHostilesInRangeOf(20) > 0)
         {
             return true;
         }
