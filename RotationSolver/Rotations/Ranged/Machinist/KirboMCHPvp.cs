@@ -186,7 +186,7 @@ public sealed class KirboMCHPvp : MachinistRotation
         }
 
         // New LB logic
-        if (TryUseLB(out act))
+        if (UseLB(out act))
         {
             return true;
         }
@@ -300,13 +300,135 @@ public sealed class KirboMCHPvp : MachinistRotation
     }
     #endregion
 
+    #region TryHelper
+
+    //private static bool TryUseOn(
+    //    IBaseAction action,
+    //    IBattleChara? target,
+    //    float maxRange,
+    //    out IAction? act,
+    //    bool usedUp = false,
+    //    bool requirePlayerOrDummy = true)
+    //{
+    //    act = null;
+
+    //    if (!action.EnoughLevel || !action.IsEnabled || target == null || !target.IsValid() || target.IsDead || !target.IsTargetable)
+    //    {
+    //        return false;
+    //    }
+
+    //    if (requirePlayerOrDummy && !IsPlayerCharacter(target) && !target.IsDummy())
+    //    {
+    //        return false;
+    //    }
+
+    //    float range = Math.Min(maxRange, action.TargetInfo.Range > 0 ? action.TargetInfo.Range : maxRange);
+    //    if (target.DistanceToPlayer() > range || !target.CanSee())
+    //    {
+    //        return false;
+    //    }
+
+    //    if (!action.CanUse(out IAction? usableAction, skipAoeCheck: true, usedUp: usedUp) || usableAction == null)
+    //    {
+    //        return false;
+    //    }
+
+    //    action.Target = new TargetResult(target, [target], target.Position);
+    //    act = usableAction;
+    //    return true;
+    //}
+
+    //private bool TryUseFrontlineLB(out IAction? action)
+    //{
+    //    action = null;
+    //    if (LimitBreakLevel == 0)
+    //    {
+    //        return false;
+    //    }
+
+    //    double rawLbDamage = 40000.0 * GetBattleHighMultiplier();
+
+    //    IBattleChara? bestTarget = null;
+    //    uint lowestHp = uint.MaxValue;
+
+    //    foreach (IBattleChara obj in CustomRotation.AllHostileTargets)
+    //    {
+    //        if (!obj.IsValid() ||
+    //            obj.IsDead ||
+    //            !obj.IsTargetable ||
+    //            obj.DistanceToPlayer() > 50 ||
+    //            (!IsPlayerCharacter(obj) && !obj.IsDummy()) ||
+    //            !obj.CanSee() ||
+    //            obj.ShieldPercentage > 10 ||
+    //            obj.IsJobs(
+    //                ECommons.ExcelServices.Job.PLD,
+    //                ECommons.ExcelServices.Job.WAR,
+    //                ECommons.ExcelServices.Job.DRK,
+    //                ECommons.ExcelServices.Job.GNB,
+    //                ECommons.ExcelServices.Job.MNK,
+    //                ECommons.ExcelServices.Job.NIN,
+    //                ECommons.ExcelServices.Job.SAM,
+    //                ECommons.ExcelServices.Job.RPR,
+    //                ECommons.ExcelServices.Job.DRG,
+    //                ECommons.ExcelServices.Job.VPR) ||
+    //            TargetHasGuard(obj))
+    //        {
+    //            continue;
+    //        }
+
+    //        if (!TryGetFrontlineDamageProfile(obj, out float damageTakenModifier, out uint maxHp))
+    //        {
+    //            continue;
+    //        }
+
+    //        double effectiveMultiplier = Math.Max(0.05, 1.0 + damageTakenModifier);
+    //        uint expectedDamage = (uint)Math.Floor(rawLbDamage * effectiveMultiplier);
+
+    //        uint minTargetHp = (uint)Math.Floor(expectedDamage * 0.35);
+    //        uint maxRoleHpCap = Math.Min(expectedDamage, maxHp);
+
+    //        if (obj.CurrentHp >= minTargetHp &&
+    //            obj.CurrentHp <= maxRoleHpCap &&
+    //            obj.CurrentHp < lowestHp)
+    //        {
+    //            lowestHp = obj.CurrentHp;
+    //            bestTarget = obj;
+    //        }
+    //    }
+
+    //    return TryUseOn(MarksmansSpitePvP, bestTarget, maxRange: 50f, out action, requirePlayerOrDummy: true);
+    //}
+
+    //private static bool TryGetFrontlineDamageProfile(IBattleChara obj, out float damageTakenModifier, out uint maxHp)
+    //{
+    //    if (TryGetJobProfile(obj, out JobFrontlineProfile jobProfile))
+    //    {
+    //        damageTakenModifier = jobProfile.DamageTakenModifier;
+    //        maxHp = jobProfile.MaxHp;
+    //        return true;
+    //    }
+
+    //    if (TryGetRoleProfile(obj, out RoleFrontlineProfile? roleProfile) && roleProfile != null)
+    //    {
+    //        damageTakenModifier = roleProfile.MedianDamageTakenModifier;
+    //        maxHp = roleProfile.MedianMaxHp;
+    //        return true;
+    //    }
+
+    //    damageTakenModifier = 0f;
+    //    maxHp = 0;
+    //    return false;
+    //}
+
+    #endregion
+
     #region Limit Break
 
     // Animation lock time for Marksman's Spite is ~1.60s (1600ms)
     private static IBaseAction MarksmansSpitePvP { get; } = new BaseAction((ActionID)29415);
 
     // 
-    private bool TryUseLB(out IAction? act)
+    private bool UseLB(out IAction? act)
     {
         act = default;
 
@@ -333,8 +455,8 @@ public sealed class KirboMCHPvp : MachinistRotation
     // Median Damage Taken modifiers and Median Max HP per role from Frontline tables
     private static readonly Dictionary<JobRole, RoleFrontlineProfile> RoleProfiles = new()
     {
-        { JobRole.Tank,           new RoleFrontlineProfile(-0.475f, 64500) },
-        { JobRole.Melee,          new RoleFrontlineProfile(-0.525f, 61500) },
+        //{ JobRole.Tank,           new RoleFrontlineProfile(-0.475f, 64500) },
+        //{ JobRole.Melee,          new RoleFrontlineProfile(-0.525f, 61500) },
         { JobRole.RangedPhysical, new RoleFrontlineProfile(-0.300f, 58500) },
         { JobRole.RangedMagical,  new RoleFrontlineProfile(-0.300f, 55500) },
         { JobRole.Healer,         new RoleFrontlineProfile(-0.275f, 54000) },
@@ -350,6 +472,7 @@ public sealed class KirboMCHPvp : MachinistRotation
 
         if (!MarksmansSpitePvP.CanUse(out action))
         {
+            action = null;
             return false;
         }
 
@@ -363,8 +486,18 @@ public sealed class KirboMCHPvp : MachinistRotation
         {
             if (obj.DistanceToPlayer() > 50 ||
                 (!IsPlayerCharacter(battleChara: obj) && !obj.IsDummy()) ||
-                obj.CurrentMp > 3500 ||
-                obj.ShieldPercentage > 0 ||
+                //obj.CurrentMp > 3500 ||
+                obj.ShieldPercentage > 10 ||
+                obj.IsJobs(ECommons.ExcelServices.Job.PLD,
+                                    ECommons.ExcelServices.Job.WAR, 
+                                    ECommons.ExcelServices.Job.DRK, 
+                                    ECommons.ExcelServices.Job.GNB, 
+                                    ECommons.ExcelServices.Job.MNK, 
+                                    ECommons.ExcelServices.Job.NIN, 
+                                    ECommons.ExcelServices.Job.SAM, 
+                                    ECommons.ExcelServices.Job.RPR, 
+                                    ECommons.ExcelServices.Job.DRG, 
+                                    ECommons.ExcelServices.Job.VPR) ||
                 obj.HasStatus(isFromSelf: false, StatusID.Guard))
             {
                 continue;
@@ -536,6 +669,7 @@ public sealed class KirboMCHPvp : MachinistRotation
 
     #endregion Limit Break
 
+    #region Role actions
     // Eagle Eye use
     private bool UseEagleEyeShot(out IAction? action)
     {
@@ -627,6 +761,8 @@ public sealed class KirboMCHPvp : MachinistRotation
 
         return false;
     }
+
+    #endregion
 
     #endregion Extra Methods
 
